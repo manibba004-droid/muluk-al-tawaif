@@ -171,12 +171,17 @@ export default function App() {
                 <div className="rulerBox">
                   <div className="rulerName">
                     {lang === 'ar' ? ruler.nameAr : ruler.nameEn}
-                    <span> · {t(lang, 'age', { age: rulerAge(ruler, state.yearCE) })}</span>
+                    <span> · {lang === 'ar' ? ruler.titleAr : ruler.titleEn} · {t(lang, 'age', { age: rulerAge(ruler, state.yearCE) })}</span>
                     {dynasty.regencyUntilTick > state.tick && <em className="aiBadge">{t(lang, 'regency')}</em>}
                   </div>
+                  <p className="desc">
+                    {t(lang, 'dynasty')}: {lang === 'ar' ? ruler.dynastyNameAr : ruler.dynastyId} · {t(lang, 'succession')}: {t(lang, `succession.${dynasty.successionType}` as StringKey)}
+                  </p>
                   <div className="traitRow">
                     {ruler.traits.map((trait) => (
-                      <span key={trait} className="traitChip">{t(lang, `trait.${trait}` as StringKey)}</span>
+                      <span key={trait} className="traitChip" title={t(lang, `trait.${trait}` as StringKey)}>
+                        {t(lang, `trait.${trait}` as StringKey)}
+                      </span>
                     ))}
                   </div>
                   <div className="courtRow">
@@ -237,7 +242,10 @@ export default function App() {
                     onClick={() => dispatch({ type: 'formLeague', from: state.playerFaction, to: n })}>
                     {t(lang, 'formLeague', { faction: factionName(lang, n) })}
                   </button>
-                  {activeMarriage(state.marriages, state.playerFaction, n, state.tick)
+                  {state.dynasties[state.playerFaction]!.successionType !== 'hereditary' ||
+                    FACTION_BY_ID.get(n)?.polityGroup === 'christian_kingdom'
+                    ? null
+                    : activeMarriage(state.marriages, state.playerFaction, n, state.tick)
                     ? <em>{t(lang, 'married')}</em>
                     : <button disabled={factionMarried(state.marriages, state.playerFaction, state.tick) || factionMarried(state.marriages, n, state.tick)}
                         onClick={() => dispatch({ type: 'royalMarriage', from: state.playerFaction, to: n })}>

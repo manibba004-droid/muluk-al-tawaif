@@ -9,7 +9,10 @@ import { STRINGS } from '../../i18n/strings';
 import type { Command, GameState } from '../types';
 
 const ruler = (traits: Ruler['traits'], legitimacy = 60): Ruler => ({
-  id: 'test', nameEn: 'Test', nameAr: 'اختبار', birthYear: 1000, accessionYear: 1030, traits, legitimacy,
+  id: 'test', dynastyId: 'Testids', dynastyNameAr: 'الاختبارية', nameEn: 'Test', nameAr: 'اختبار',
+  titleEn: 'Emir', titleAr: 'أمير',
+  birthYear: 1000, accessionYear: 1030, birthYearHijri: 390, accessionYearHijri: 421,
+  traits, legitimacy,
 });
 
 describe('dynasties: starting rulers', () => {
@@ -41,7 +44,7 @@ describe('dynasties: trait effects', () => {
     expect(traitCourtDrift(ruler(['pious']), 'ulema')).toBeCloseTo(0.6);
     expect(traitCourtDrift(ruler(['warlike']), 'berbers')).toBeCloseTo(0.5);
     expect(traitCourtDrift(ruler(['cruel']), 'nobles')).toBeCloseTo(-0.5);
-    expect(traitCourtDrift(ruler(['paranoid']), 'saqaliba')).toBeCloseTo(0.4);
+    expect(traitCourtDrift(ruler(['cruel']), 'saqaliba')).toBeCloseTo(0.3);
     expect(traitCourtDrift(ruler(['charismatic', 'just']), 'ulema')).toBeCloseTo(0.5);
     expect(traitCourtDrift(ruler(['just']), 'berbers')).toBe(0);
   });
@@ -66,7 +69,7 @@ describe('dynasties: succession crises', () => {
       const dynasty: DynastyState = {
         ruler: { ...ruler(['just']), birthYear: 940 },
         heir: { nameEn: 'Heir', nameAr: 'ولي', birthYear: 1000 },
-        regencyUntilTick: 0,
+        regencyUntilTick: 0, successionType: 'hereditary',
       };
       let event = null;
       for (let tick = 1; tick <= 240 && !event; tick++) {
@@ -85,7 +88,7 @@ describe('dynasties: succession crises', () => {
     const dynasty: DynastyState = {
       ruler: { ...ruler(['just']), birthYear: 930 },
       heir: { nameEn: 'Child', nameAr: 'طفل', birthYear: 1025 }, // age 6 in 1031
-      regencyUntilTick: 0,
+      regencyUntilTick: 0, successionType: 'hereditary',
     };
     let event = null;
     for (let tick = 1; tick <= 240 && !event; tick++) {
@@ -99,7 +102,7 @@ describe('dynasties: succession crises', () => {
     const rng = { rngState: 4242 };
     const dynasty: DynastyState = {
       ruler: { ...ruler(['cruel'], 10), birthYear: 1000 },
-      heir: null, regencyUntilTick: 0,
+      heir: null, regencyUntilTick: 0, successionType: 'hereditary',
     };
     const hostile = { nobles: 10, berbers: 10, saqaliba: 10, ulema: 10 };
     let event = null;
@@ -148,12 +151,91 @@ describe('dynasties: royal marriage & determinism', () => {
   });
 });
 
+describe('dynasties: succession types across 4 bookmarks', () => {
+  it('valid ruler ages relative to each bookmark Hijri year; 8-trait closed union', () => {
+    expect(ALL_TRAITS).toHaveLength(8);
+    const hijri: Record<string, number> = { '92ah': 92, '138ah': 138, 'fall-of-caliphate': 422, 'eve-of-zallaqa': 479 };
+    for (const b of BOOKMARKS) {
+      const s = createGame(b.id, b.playable[0]!, 'ages');
+      const active = new Set(Object.values(s.provinces).map((p) => p.owner));
+      for (const f of FACTIONS.filter((x) => active.has(x.id))) {
+        const r = s.dynasties[f.id]!.ruler;
+        const ageHijri = hijri[b.id]! - r.birthYearHijri;
+        expect(ageHijri, `${b.id}:${f.id}`).toBeGreaterThan(5);
+        expect(ageHijri, `${b.id}:${f.id}`).toBeLessThan(110);
+        expect(r.accessionYearHijri).toBeGreaterThanOrEqual(r.birthYearHijri);
+        expect(r.dynastyId.length).toBeGreaterThan(0);
+        expect(r.titleEn.length).toBeGreaterThan(0);
+        expect(r.titleAr.length).toBeGreaterThan(0);
+      }
+    }
+    expect(createGame('92ah', 'tariq', 'x').dynasties['tariq']!.successionType).toBe('command_mandate');
+    expect(createGame('138ah', 'umayyad', 'x').dynasties['fihri']!.successionType).toBe('command_mandate');
+    expect(createGame('fall-of-caliphate', 'seville', 'x').dynasties['cordoba']!.successionType).toBe('oligarchic_council');
+    expect(createGame('eve-of-zallaqa', 'seville', 'x').dynasties['seville']!.successionType).toBe('hereditary');
+  });
+  it('command mandate mutiny and council election are bit-for-bit deterministic', () => {
+    const court = { nobles: 60, berbers: 10, saqaliba: 60, ulema: 10 };
+    const runMandate = () => {
+      const rng = { rngState: 777 };
+      const dynasty: DynastyState = {
+        ruler: { ...ruler(['warlike'], 60), birthYear: 660 },
+        heir: null, regencyUntilTick: 0, successionType: 'command_mandate',
+      };
+      let event = null;
+      for (let tick = 1; tick <= 240 && !event; tick++) {
+        event = dynastyTick(rng, 'tariq', dynasty, { tick, yearCE: 711, court, christian: false });
+      }
+      return { event, dynasty, rngState: rng.rngState };
+    };
+    const a = runMandate(), b = runMandate();
+    expect(a).toEqual(b);
+    expect(['mutiny', 'recall']).toContain(a.event?.kind);
+    const runCouncil = () => {
+      const rng = { rngState: 31337 };
+      const dynasty: DynastyState = {
+        ruler: { ...ruler(['just'], 60), birthYear: 950 },
+        heir: null, regencyUntilTick: 0, successionType: 'oligarchic_council',
+      };
+      const loyal = { nobles: 80, berbers: 50, saqaliba: 50, ulema: 80 };
+      let event = null;
+      for (let tick = 1; tick <= 480 && !event; tick++) {
+        event = dynastyTick(rng, 'cordoba', dynasty, { tick, yearCE: 1031, court: loyal, christian: false });
+      }
+      return { event, dynasty, rngState: rng.rngState };
+    };
+    const c = runCouncil(), d = runCouncil();
+    expect(c).toEqual(d);
+    expect(c.event?.kind).toBe('election');
+    expect(c.dynasty.ruler.legitimacy).toBeGreaterThanOrEqual(64); // council-weighted
+  });
+  it('royal marriage blocked for non-hereditary and non-Muslim targets', () => {
+    // Tariq is command_mandate: blocked even with a Muslim polity.
+    let s = createGame('92ah', 'tariq', 'mm1');
+    s = applyCommand(s, { type: 'royalMarriage', from: 'tariq', to: 'ifriqiya' });
+    expect(s.marriages).toHaveLength(0);
+    // Hereditary Andalusi with a Christian kingdom: blocked.
+    let s2 = createGame('fall-of-caliphate', 'seville', 'mm2');
+    s2 = applyCommand(s2, { type: 'royalMarriage', from: 'seville', to: 'castile' });
+    expect(s2.marriages).toHaveLength(0);
+    // Hereditary Andalusi with a Maghreb Muslim polity: allowed.
+    s2 = applyCommand(s2, { type: 'royalMarriage', from: 'seville', to: 'almoravids' });
+    expect(s2.marriages).toHaveLength(1);
+    // Non-playable initiator: blocked.
+    let s3 = createGame('eve-of-zallaqa', 'seville', 'mm3');
+    s3 = applyCommand(s3, { type: 'royalMarriage', from: 'almoravids', to: 'seville' });
+    expect(s3.marriages).toHaveLength(0);
+  });
+});
+
 describe('dynasties: localization parity', () => {
   it('ruler/trait/event keys exist in EN and AR with identical tokens', () => {
     const keys = [
       'ruler', 'legitimacy', 'heir', 'noHeir', 'regency', 'royalMarriage', 'married', 'age',
       ...ALL_TRAITS.map((t) => `trait.${t}`),
       'ev.succession', 'ev.regency', 'ev.usurpation', 'ev.royalMarriage',
+      'dynasty', 'succession', 'succession.hereditary', 'succession.command_mandate',
+      'succession.oligarchic_council', 'ev.mutiny', 'ev.recall', 'ev.election',
     ] as const;
     const tokens = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     for (const k of keys) {

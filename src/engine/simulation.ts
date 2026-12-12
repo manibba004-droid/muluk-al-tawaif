@@ -4,7 +4,7 @@ import { ADJACENCY, edgeBetween, type EdgeKind } from './mapData';
 import { nextRandom, randInt, seedFromString } from './rng';
 import { COURT_FACTIONS, type Army, type Command, type CourtFactionId, type GameState } from './types';
 import {
-  dynastyTick, factionMarried, prestigePenaltyMultiplier, traitCourtDrift,
+  dynastyTick, factionMarried, prestigePenaltyMultiplier, traitCourtDrift, traitUpkeepMultiplier,
   MARRIAGE_LEGITIMACY_BOOST, MARRIAGE_MONTHS,
 } from './dynasty';
 import { startingDynasties } from './data/rulers';
@@ -342,6 +342,11 @@ function offerSulh(s: GameState, army: Army): void {
 
 function royalMarriage(s: GameState, from: string, to: string): void {
   if (from === to || !s.factions[from]?.alive || !s.factions[to]?.alive) return;
+  // Only hereditary playable Andalusi Muslim factions, with another Muslim polity.
+  const fromDef = FACTION_BY_ID.get(from)!;
+  const toDef = FACTION_BY_ID.get(to)!;
+  if (!fromDef.playable || s.dynasties[from]!.successionType !== 'hereditary') return;
+  if (toDef.polityGroup === 'christian_kingdom') return;
   if (factionMarried(s.marriages, from, s.tick) || factionMarried(s.marriages, to, s.tick)) return;
   s.marriages.push({ a: from, b: to, untilTick: s.tick + MARRIAGE_MONTHS });
   addTruce(s, from, to, MARRIAGE_MONTHS); // timed non-aggression pact
@@ -414,6 +419,8 @@ function tickInPlace(s: GameState): void {
     } else {
       payer.treasury -= t.amount; receiver.treasury += t.amount;
       payer.prestige = clamp(payer.prestige - 0.4 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
+      const payerRuler = s.dynasties[t.payer]!.ruler;
+      payerRuler.legitimacy = clamp(payerRuler.legitimacy - 0.3 * prestigePenaltyMultiplier(payerRuler, 'tribute'), 0, 100);
       if (t.payer === s.playerFaction || t.receiver === s.playerFaction) {
         log(s, 'ev.tributePaid', { a: t.payer, b: t.receiver, amount: t.amount });
       }
@@ -477,6 +484,7 @@ function tickInPlace(s: GameState): void {
       }
     }
     if (army.besieging) {
+      s.factions[army.faction]!.treasury -= Math.round(3 * traitUpkeepMultiplier(s.dynasties[army.faction]!.ruler));
       const prov = s.provinces[army.besieging]!;
       const fort = PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3;
       prov.food -= Math.max(2, Math.round(army.strength / 500) - Math.floor(fort / 3));
@@ -514,6 +522,12 @@ function tickInPlace(s: GameState): void {
         f.prestige = clamp(f.prestige - 12, 0, 100);
         f.treasury -= 60;
         for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] + 10, 0, 100);
+      } else if (event.kind === 'mutiny') {
+        f.prestige = clamp(f.prestige - 8, 0, 100);
+        f.treasury -= 40;
+        for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] - 5, 0, 100);
+      } else if (event.kind === 'recall') {
+        f.prestige = clamp(f.prestige - 4, 0, 100);
       } else if (event.kind === 'regency') {
         f.prestige = clamp(f.prestige - 6, 0, 100);
         for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] - 8, 0, 100);
