@@ -5,7 +5,7 @@ import { generateAndalusiName } from './onomastics';
 import { randInt } from './rng';
 import { ageOf } from './diplomacy';
 
-export const SOFT_CAP = 180;
+export const SOFT_CAP = 650;
 
 const CHRISTIAN_M: [string, string][] = [
   ['Fernando', 'فرناندو'], ['Sancho', 'سانشو'], ['Alfonso', 'ألفونسو'],
@@ -113,7 +113,7 @@ export function enforceSoftCap(s: GameState): number {
   const governorIds = new Set(Object.values(s.governors ?? {}));
   const wandererIds = new Set((s.wanderers ?? []).map((w) => w.characterId));
   const candidates = living.filter((c) =>
-    ageOf(s, c.id) >= 55 && c.role !== 'ruler' && !c.courtOffice &&
+    ageOf(s, c.id) >= 52 && c.role !== 'ruler' && !c.courtOffice && !c.isHistorical &&
     !governorIds.has(c.id) && !wandererIds.has(c.id) &&
     !c.spouseIds.some((id) => s.characters[id]?.role === 'ruler') &&
     !(s.hooks ?? []).some((h) => h.targetId === c.id || h.holderId === c.id) &&
@@ -126,4 +126,41 @@ export function enforceSoftCap(s: GameState): number {
     pruned += 1;
   }
   return pruned;
+}
+
+/** Massive expansion: fuller courts + notables per realm (once). */
+export function expandCourts(s: GameState): void {
+  const rulers = Object.values(s.characters).filter(
+    (c) => c.alive && c.role === 'ruler');
+  for (const ruler of rulers) {
+    const courtSize = Object.values(s.characters).filter(
+      (c) => c.alive && c.factionId === ruler.factionId).length;
+    const target = rulers.length < 10 ? 46 : rulers.length < 14 ? 34 : 24;
+    for (let i = courtSize; i < target; i++) {
+      const gender = i % 3 === 2 ? 'F' : 'M';
+      spawnCharacter(s, ruler.factionId, 18 + ((i * 7) % 38), {
+        gender,
+        role: i % 4 === 0 ? 'scholar' : i % 4 === 1 ? 'commander' : 'family',
+        locationProvinceId: ruler.locationProvinceId,
+        ...(ruler.dynastyId && i % 2 === 0 ? { dynastyId: ruler.dynastyId } : {}),
+      });
+    }
+  }
+}
+
+export type SimTier = 'active' | 'regional' | 'background';
+export function simulationTier(s: GameState, characterId: string): SimTier {
+  const character = s.characters[characterId];
+  if (!character) return 'background';
+  if (character.role === 'ruler' || character.courtOffice ||
+      character.factionId === s.playerFaction ||
+      Object.values(s.governors ?? {}).includes(characterId) ||
+      s.schemes.some((scheme) => scheme.targetId === characterId)) {
+    return 'active';
+  }
+  if (Object.values(s.castellans ?? {}).includes(characterId) ||
+      (s.wanderers ?? []).some((w) => w.characterId === characterId)) {
+    return 'regional';
+  }
+  return 'background';
 }

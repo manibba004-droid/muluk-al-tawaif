@@ -34,7 +34,7 @@ describe('living world pass 1', () => {
     for (const [bookmark, faction] of BOOKMARKS) {
       const s = createGame(bookmark, faction, '42');
       const living = Object.values(s.characters).filter((c) => c.alive);
-      expect(living.length).toBeLessThanOrEqual(190);
+      expect(living.length).toBeLessThanOrEqual(720);
       expect(living.length).toBeGreaterThan(40);
       for (const c of living) {
         for (const spouseId of c.spouseIds) {

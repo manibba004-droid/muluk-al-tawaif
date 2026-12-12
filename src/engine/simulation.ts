@@ -24,7 +24,8 @@ import { blackmailCharacter, grantHook, useHookPayment } from './hooks';
 import { addDread, dreadTick } from './dread';
 import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyranny';
 import { activityChoice, activityDayTick, startActivity } from './activities';
-import { enforceSoftCap, seedExtendedFamilies } from './population';
+import { enforceSoftCap, expandCourts, seedExtendedFamilies } from './population';
+import { castellansTick, parleyCastellan, seedCastellans } from './castellans';
 import { appointGovernor, dismissGovernor, governorsTick } from './governors';
 import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
 import { provincePopTick, seedProvincePop } from './provincePop';
@@ -134,6 +135,8 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   seedProvincePop(state);
   seedWanderers(state);
   seedHoldings(state);
+  expandCourts(state);
+  seedCastellans(state);
   return state;
 }
 
@@ -671,6 +674,8 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     }
     case 'householdChoice':
       householdChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
+    case 'parleyCastellan':
+      parleyCastellan(s, cmd.holdingId, (k, p) => log(s, k, p)); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -1096,6 +1101,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   enforceSoftCap(s);
   loansTick(s, (key, params) => log(s, key, params));
   householdTick(s, (key, params) => log(s, key, params));
+  castellansTick(s);
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {

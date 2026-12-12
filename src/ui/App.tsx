@@ -9,6 +9,7 @@ import EndgameModal from './EndgameModal';
 import CharacterActionPanel from './CharacterActionPanel';
 import ActivitiesPanel from './ActivitiesPanel';
 import TreasuryDrawer from './TreasuryDrawer';
+import CharacterFinderModal from './CharacterFinderModal';
 import { produceOf, workCost, zoneOf } from '../engine/agriculture';
 import { HOLDING_BY_ID } from '../engine/data/holdings';
 import { WARSCORE_COST } from '../engine/holdings';
@@ -99,6 +100,7 @@ export default function App() {
   const [showDirectory, setShowDirectory] = useState(false);
   const [dossierId, setDossierId] = useState<string | null>(null);
   const [governorPicker, setGovernorPicker] = useState<string | null>(null);
+  const [showFinder, setShowFinder] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>('political');
   const [showScenario, setShowScenario] = useState(false);
   const [provinceOpen, setProvinceOpen] = useState(false);
@@ -467,6 +469,7 @@ export default function App() {
       }
       case 'characters': return (<>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
+        <button onClick={() => setShowFinder(true)}>{t(lang, 'finder.title')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
         <button onClick={() => { setPlaying(false); setShowTitle(true); }}>
           {t(lang, 'title.returnToTitle')}</button>
@@ -570,6 +573,7 @@ export default function App() {
         <span className="menuTitle">{t(lang, 'title')}</span>
         <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
+        <button onClick={() => setShowFinder(true)}>{t(lang, 'finder.title')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
         <button onClick={() => { setPlaying(false); setShowTitle(true); }}>
           {t(lang, 'title.returnToTitle')}</button>
@@ -889,6 +893,14 @@ export default function App() {
                             <span className="relBadge">{t(lang, 'holding.foreign')}</span>
                           )}
                           {' · '}{holding.fortification}/10 · {holding.garrison}
+                          {state.castellans?.[holding.id] && (
+                            <span> · {t(lang, 'castellan.title')}: {' '}
+                              <button onClick={() => setDossierId(state.castellans![holding.id]!)}>
+                                {(() => { const c = state.characters[state.castellans![holding.id]!];
+                                  return c ? (lang === 'ar' ? c.name.ar : c.name.en) : ''; })()}
+                              </button>
+                            </span>
+                          )}
                           {' · '}{holding.occupiedBy
                             ? t(lang, 'holding.occupied') : t(lang, 'holding.secure')}
                         </p>
@@ -1232,6 +1244,11 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {showFinder && !showTitle && (
+        <CharacterFinderModal state={state} lang={lang}
+          onSelect={(id) => { setDossierId(id); setShowFinder(false); }}
+          onClose={() => setShowFinder(false)} />
       )}
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);

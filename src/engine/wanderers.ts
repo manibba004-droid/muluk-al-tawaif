@@ -8,7 +8,7 @@ import { createSecret } from './secrets';
 export const ARCHETYPES: WandererArchetype[] = [
   'agronomist', 'physician', 'poet_jurist', 'steward', 'frontier_captain',
 ];
-export const WANDERER_POOL_TARGET = 15;
+export const WANDERER_POOL_TARGET = 35;
 export const HIRE_COST = 100;
 
 const SKILLS: Record<WandererArchetype, { martial: number; statecraft: number; learning: number }> = {

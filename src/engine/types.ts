@@ -123,6 +123,7 @@ export interface GameState {
   holdings?: Record<string, HoldingState>;
   households?: Record<string, Household>;
   pendingHousehold?: { kind: 'equity' | 'plea' | 'whisper'; characterId: string } | null;
+  castellans?: Record<string, string>;
 }
 
 export interface Household {
@@ -256,5 +257,6 @@ export type Command =
   | { type: 'manumitMarry'; characterId: string }
   | { type: 'divorceWife'; characterId: string }
   | { type: 'householdChoice'; choice: 0 | 1 }
+  | { type: 'parleyCastellan'; holdingId: string }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };

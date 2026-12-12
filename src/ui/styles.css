@@ -447,3 +447,5 @@ button.primary, .eventChoice {
 }
 .budgetRow { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; margin: 2px 0; }
 .harvestBanner { border: 1px solid #9e7e43; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+.finderModal { max-height: calc(100vh - 48px); overflow-y: auto; width: min(680px, 92vw); }
+.finderRows { max-height: 46vh; overflow-y: auto; }
