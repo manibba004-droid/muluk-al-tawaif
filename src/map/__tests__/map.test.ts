@@ -129,3 +129,46 @@ describe('LOD labels and realm clusters', () => {
     expect(Object.keys(STRINGS.ar).sort()).toEqual(Object.keys(STRINGS.en).sort());
   });
 });
+
+import { biomeColor, elevationAt, hillshadeAt, zoomBlendAlpha } from '../terrainShader';
+import { coaFor } from '../heraldry';
+
+describe('CK3 paper-to-terrain blend', () => {
+  it('zoom blend alpha curve: paper at 1.25x, terrain at 1.9x, smooth between', () => {
+    expect(zoomBlendAlpha(1)).toBe(0);
+    expect(zoomBlendAlpha(1.25)).toBe(0);
+    expect(zoomBlendAlpha(1.9)).toBe(1);
+    expect(zoomBlendAlpha(2.6)).toBe(1);
+    const mid = zoomBlendAlpha(1.575);
+    expect(mid).toBeGreaterThan(0.4);
+    expect(mid).toBeLessThan(0.6);
+    expect(zoomBlendAlpha(1.4)).toBeLessThan(zoomBlendAlpha(1.7));
+  });
+  it('elevation/hillshade sampling is deterministic and geographically sane', () => {
+    // Sierra Nevada high, Guadalquivir valley low.
+    expect(elevationAt(-3.3, 37.05)).toBeGreaterThan(elevationAt(-5.9, 37.4));
+    // Pyrenees high, Ebro delta low.
+    expect(elevationAt(0.7, 42.6)).toBeGreaterThan(elevationAt(0.8, 40.7));
+    for (const [lon, lat] of [[-4, 40], [2, 42], [-6, 35]] as const) {
+      expect(elevationAt(lon, lat)).toBe(elevationAt(lon, lat));
+      const shade = hillshadeAt(lon, lat);
+      expect(shade).toBeGreaterThanOrEqual(0.55);
+      expect(shade).toBeLessThanOrEqual(1.25);
+      const color = biomeColor(lon, lat);
+      for (const channel of color) {
+        expect(channel).toBeGreaterThanOrEqual(0);
+        expect(channel).toBeLessThanOrEqual(255);
+      }
+    }
+  });
+  it('CoA generation is deterministic and shape follows faith group', () => {
+    expect(coaFor('abbadid', true)).toEqual(coaFor('abbadid', true));
+    expect(coaFor('abbadid', true).shape).toBe('adarga');
+    expect(coaFor('leon', false).shape).toBe('heater');
+    expect(['star8', 'crescent', 'arch', 'band']).toContain(coaFor('zirid', true).motif);
+    expect(['castle', 'lion', 'bars', 'cross']).toContain(coaFor('castile', false).motif);
+    const specs = new Set(['seville', 'granada', 'toledo', 'zaragoza', 'badajoz']
+      .map((id) => JSON.stringify(coaFor(id, true))));
+    expect(specs.size).toBeGreaterThan(2); // varied heraldry
+  });
+});

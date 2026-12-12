@@ -17,6 +17,9 @@ import {
 import type { MapMode } from '../ui/MapModeBar';
 import { ADJACENCY } from '../engine/mapData';
 import { hasTruce, inLeague } from '../engine/simulation';
+import { drawRelief, zoomBlendAlpha } from './terrainShader';
+import { coaFor, drawCoa } from './heraldry';
+import { drawAlcazar, drawEtaMarkers, drawHarborShip, drawNorthernCastle, drawQasbaProp, drawSiegeCamp } from './mapProps';
 
 interface Props {
   state: GameState; lang: Lang; selected: string | null;
@@ -62,6 +65,23 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const [x, y] = project(lon, lat);
       return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
     });
+    return { canvas, scale };
+  }, []);
+
+  // Offscreen physical relief layer (CK3 zoomed-in), rendered once.
+  const relief = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const scale = TERRAIN_W / (BOUNDS.maxX - BOUNDS.minX);
+    const canvas = document.createElement('canvas');
+    canvas.width = TERRAIN_W;
+    canvas.height = Math.round((BOUNDS.maxY - BOUNDS.minY) * scale);
+    const ctx = canvas.getContext('2d')!;
+    drawRelief(ctx, canvas.width, canvas.height, MAP.provinces,
+      (lon, lat) => {
+        const [x, y] = project(lon, lat);
+        return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
+      },
+      (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)]);
     return { canvas, scale };
   }, []);
 
@@ -118,12 +138,37 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const [x, y] = project(lon, lat);
       return [x * view.scale + view.ox, y * view.scale + view.oy];
     };
-    // Blit cached terrain (parchment, ocean, rhumb lines, rivers, ranges).
+    // CK3 dual-scale blend: paper map -> physical relief by zoom ratio.
+    const fitScale = fitView(w, h, BOUNDS).scale;
+    const blend = zoomBlendAlpha(view.scale / fitScale);
     if (terrain) {
       const k = view.scale / terrain.scale;
+      ctx.globalAlpha = 1 - blend;
       ctx.drawImage(terrain.canvas,
         BOUNDS.minX * view.scale + view.ox, BOUNDS.minY * view.scale + view.oy,
         terrain.canvas.width * k, terrain.canvas.height * k);
+      ctx.globalAlpha = 1;
+    }
+    if (relief && blend > 0.01) {
+      const k = view.scale / relief.scale;
+      ctx.globalAlpha = blend;
+      ctx.drawImage(relief.canvas,
+        BOUNDS.minX * view.scale + view.ox, BOUNDS.minY * view.scale + view.oy,
+        relief.canvas.width * k, relief.canvas.height * k);
+      ctx.globalAlpha = 1;
+      // Animated water shimmer over the relief ocean.
+      ctx.save();
+      ctx.strokeStyle = 'rgba(220,245,240,0.20)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 26; i++) {
+        const sx = ((i * 173 + phase * 9) % Math.max(1, w));
+        const sy = ((i * 211) % Math.max(1, h));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + 9, sy - 3, sx + 18, sy);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     const trace = (ring: [number, number][]) => {
       ring.forEach(([lon, lat], i) => {
@@ -158,7 +203,8 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         return '#9a8a6a66';
       }
       const color = FACTION_BY_ID.get(owner)?.color ?? '#999';
-      return color + (pid === selected ? 'b8' : '7a');
+      const alpha = pid === selected ? 0xb8 : Math.round(0x7a * (1 - blend * 0.72));
+      return color + alpha.toString(16).padStart(2, '0');
     };
     for (const p of MAP.provinces) {
       const wash = washFor(p.id);
@@ -263,11 +309,26 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const seed = PROVINCE_BY_ID.get(p.id)!;
       const [x, y] = toScreen(p.lon, p.lat);
       const isCapital = FACTION_BY_ID.get(owners[p.id] ?? '')?.capital === p.id;
-      if (isCapital) drawCapitalIcon(ctx, x, y - 4, view.scale > 110 ? 1.15 : 0.9);
-      else if (mode === 'stability' || view.scale > 105) {
-        drawQasbaIcon(ctx, x - 12, y + 6, seed.fortification);
+      const ownerDef = FACTION_BY_ID.get(owners[p.id] ?? '');
+      const muslim = ownerDef?.polityGroup !== 'christian_kingdom';
+      if (isCapital) {
+        if (blend > 0.35) {
+          if (muslim) drawAlcazar(ctx, x, y - 2, 1.05);
+          else drawNorthernCastle(ctx, x, y - 2);
+        } else {
+          drawCapitalIcon(ctx, x, y - 4, 0.9);
+        }
+        // Coat of arms on realm capitals (and diplomacy overlays).
+        drawCoa(ctx, x + 16, y - 14, mode === 'diplomacy' ? 11 : 9,
+          coaFor(state.dynasties[owners[p.id] ?? '']?.ruler.dynastyId ?? owners[p.id] ?? p.id, muslim));
+      } else if (mode === 'stability' || view.scale > 105) {
+        if (blend > 0.35) drawQasbaProp(ctx, x - 12, y + 6, seed.fortification);
+        else drawQasbaIcon(ctx, x - 12, y + 6, seed.fortification);
       }
-      if (PORTS.has(p.id) && view.scale > 72) drawPortIcon(ctx, x + 13, y + 8);
+      if (PORTS.has(p.id) && view.scale > 72) {
+        if (blend > 0.35) drawHarborShip(ctx, x + 15, y + 10, phase);
+        else drawPortIcon(ctx, x + 13, y + 8);
+      }
       if (mode === 'stability') {
         ctx.font = 'bold 9.5px Georgia, serif'; ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(35,24,12,0.95)';
@@ -335,11 +396,13 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const to = PROVINCE_BY_ID.get(army.besieging)!;
       if (army.province !== army.besieging) {
         drawMarchArrow(ctx, toScreen(from.lon, from.lat), toScreen(to.lon, to.lat), phase * 2);
+        drawEtaMarkers(ctx, toScreen(from.lon, from.lat), toScreen(to.lon, to.lat), 2);
       }
       const prov = state.provinces[army.besieging]!;
       const maxFood = 40 + to.fortification * 18;
       const [sx, sy] = toScreen(to.lon, to.lat);
       drawSiegeIcon(ctx, sx + 16, sy - 14, prov.food / maxFood);
+      if (blend > 0.2) drawSiegeCamp(ctx, sx, sy + 12, phase);
     }
     for (const army of state.armies) {
       const seed = PROVINCE_BY_ID.get(army.province)!;
@@ -350,6 +413,9 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         strength: army.strength, stars, supplied: army.supplied,
         player: army.faction === state.playerFaction, besieging: !!army.besieging,
       });
+      const armyMuslim = FACTION_BY_ID.get(army.faction)?.polityGroup !== 'christian_kingdom';
+      drawCoa(ctx, x - 17, y - 10, 7,
+        coaFor(state.dynasties[army.faction]?.ruler.dynastyId ?? army.faction, armyMuslim));
     }
   });
 
