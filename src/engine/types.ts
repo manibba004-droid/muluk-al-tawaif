@@ -14,6 +14,7 @@ export interface ProvinceState { id: string; owner: string; garrison: number; fo
 export interface Army {
   id: number; faction: string; province: string; strength: number;
   besieging: string | null; mercenaryId: number | null; supplied: boolean; commanderId?: string;
+  maa?: Record<MaaType, number>; // Men-at-Arms regiments (CK3)
 }
 export interface Tribute { payer: string; receiver: string; amount: number; untilTick: number }
 export interface Truce { a: string; b: string; untilTick: number }
@@ -23,6 +24,19 @@ export interface Mercenary {
   province: string; unpaidMonths: number;
 }
 export interface GameEvent { tick: number; key: string; params: Record<string, string | number> }
+
+export type MaaType = 'jinetes' | 'spearmen' | 'crossbowmen' | 'mangonels';
+export type SchemeType = 'sway' | 'befriend' | 'assassinate' | 'fabricate_claim' | 'sow_dissent';
+export type LifestyleId = 'martial' | 'stewardship' | 'diplomacy' | 'scholarship';
+export interface Scheme {
+  type: SchemeType; targetId: string; progress: number;
+  agents: string[]; successChance: number; secrecy: number;
+}
+export interface OpinionModifier {
+  observerId: string; targetId: string; key: string; value: number;
+  sinceTick: number; untilTick: number;
+}
+export interface Prisoner { characterId: string; captorFaction: string; sinceTick: number }
 
 export interface GameState {
   version: 1; bookmarkId: string; playerFaction: string;
@@ -41,6 +55,13 @@ export interface GameState {
   lastSaifaYear: number; // CE year of last sawa'if campaign
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
+  stress: number; pendingMentalBreak: boolean; copingTraits: string[];
+  schemes: Scheme[]; opinionModifiers: OpinionModifier[];
+  rivalries: { a: string; b: string }[]; claims: string[];
+  lifestyle: LifestyleId | null; focusPoints: number;
+  perks: Record<LifestyleId, number>;
+  prisoners: Prisoner[];
+  lastBattle: import('./combat').BattleReport | null;
 }
 
 export type Command =
@@ -61,4 +82,13 @@ export type Command =
   | { type: 'inviteScholar'; characterId: string }
   | { type: 'offerTaa'; armyId: number }
   | { type: 'proclaimCaliphate' }
-  | { type: 'launchSaifa'; target: string };
+  | { type: 'launchSaifa'; target: string }
+  | { type: 'startScheme'; scheme: SchemeType; targetId: string }
+  | { type: 'bribeAgent'; scheme: SchemeType; agentId: string }
+  | { type: 'sendGift'; targetId: string }
+  | { type: 'mentalBreakChoice'; choice: 0 | 1 | 2 }
+  | { type: 'setLifestyle'; lifestyle: LifestyleId }
+  | { type: 'unlockPerk' }
+  | { type: 'enactDecision'; decisionId: string }
+  | { type: 'recruitMaa'; maa: MaaType }
+  | { type: 'prisonerAction'; characterId: string; action: 'ransom' | 'execute' | 'release' };

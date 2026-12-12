@@ -13,6 +13,11 @@ import { HISTORICAL_EVENTS } from './data/events';
 import { aliveInEra, getLineOfSuccession, type Character } from './characters';
 import { CHARACTER_PACKS, BOOKMARK_YEAR_HIJRI } from './data/characters/index';
 import { generateAndalusiName } from './onomastics';
+import { addStress, resolveMentalBreak, stressForAction } from './stress';
+import { bribeAgent, schemesTick, startScheme } from './schemes';
+import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
+import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
+import { getOpinion } from './opinion';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -41,6 +46,10 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
     mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null,
     flags: [], triggeredEventIds: [], pendingEvent: null, characters: {}, regencyControl: 45, lastSaifaYear: 0, almoravid: null, nextArmyId: 1, nextMercId: 1,
+    stress: 0, pendingMentalBreak: false, copingTraits: [], schemes: [], opinionModifiers: [],
+    rivalries: [], claims: [], lifestyle: null, focusPoints: 0,
+    perks: { martial: 0, stewardship: 0, diplomacy: 0, scholarship: 0 },
+    prisoners: [], lastBattle: null,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -232,7 +241,12 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       if (cmd.from === cmd.to || tributeBetween(s, cmd.from, cmd.to)) break;
       // Stronger (or greedy) receivers accept; a much weaker receiver refuses the insult.
       const accepts = factionPower(s, cmd.to) > factionPower(s, cmd.from) * 0.55 || cmd.to !== s.playerFaction;
-      if (accepts) agreeTribute(s, cmd.from, cmd.to);
+      if (accepts) {
+        agreeTribute(s, cmd.from, cmd.to);
+        if (cmd.from === s.playerFaction) {
+          addStress(s, stressForAction(s.dynasties[s.playerFaction]!.ruler.traits, 'payTribute'));
+        }
+      }
       break;
     }
     case 'formLeague': {
@@ -354,6 +368,63 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       launchSaifa(s, cmd.target);
       break;
     }
+    case 'startScheme': startScheme(s, cmd.scheme, cmd.targetId); break;
+    case 'bribeAgent': bribeAgent(s, cmd.scheme, cmd.agentId); break;
+    case 'sendGift': {
+      const me = s.factions[s.playerFaction]!;
+      const target = s.characters[cmd.targetId];
+      const rulerChar = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (target?.alive && rulerChar && me.treasury >= 50) {
+        me.treasury -= 50;
+        s.opinionModifiers.push({
+          observerId: target.id, targetId: rulerChar.id, key: 'opinion.gift',
+          value: 25, sinceTick: s.tick, untilTick: s.tick + 60,
+        });
+        target.loyalty = clamp(target.loyalty + 10, 0, 100);
+      }
+      break;
+    }
+    case 'mentalBreakChoice': resolveMentalBreak(s, cmd.choice); break;
+    case 'setLifestyle': setLifestyle(s, cmd.lifestyle); break;
+    case 'unlockPerk': unlockPerk(s); break;
+    case 'enactDecision': {
+      if (cmd.decisionId === 'proclaim-caliphate' && caliphateEligible(s)) { s.flags.push('caliphate_proclaimed'); s.dynasties[s.playerFaction]!.ruler.legitimacy = clamp(s.dynasties[s.playerFaction]!.ruler.legitimacy + 20, 0, 100); }
+      else if (cmd.decisionId === 'summon-almoravids') callAlmoravids(s, s.playerFaction);
+      else enactDecision(s, cmd.decisionId);
+      break;
+    }
+    case 'recruitMaa': {
+      const me = s.factions[s.playerFaction]!;
+      const army = s.armies.find((a) => a.faction === s.playerFaction && a.mercenaryId === null);
+      if (army && me.treasury >= MAA_COST[cmd.maa]) {
+        me.treasury -= MAA_COST[cmd.maa];
+        army.maa = army.maa ?? emptyMaa();
+        army.maa[cmd.maa] += MAA_SIZE;
+        army.strength += MAA_SIZE;
+        log(s, 'ev.maaRecruited', { a: s.playerFaction, maa: cmd.maa });
+      }
+      break;
+    }
+    case 'prisonerAction': {
+      const prisoner = s.prisoners.find((pr) => pr.characterId === cmd.characterId &&
+        pr.captorFaction === s.playerFaction);
+      const character = s.characters[cmd.characterId];
+      if (prisoner && character) {
+        s.prisoners = s.prisoners.filter((pr) => pr !== prisoner);
+        const me = s.factions[s.playerFaction]!;
+        if (cmd.action === 'ransom') me.treasury += 100;
+        else if (cmd.action === 'execute') {
+          character.alive = false;
+          s.dynasties[s.playerFaction]!.ruler.legitimacy = clamp(
+            s.dynasties[s.playerFaction]!.ruler.legitimacy - 8, 0, 100);
+          addStress(s, stressForAction(s.dynasties[s.playerFaction]!.ruler.traits, 'execute'));
+        } else character.loyalty = clamp(character.loyalty + 15, 0, 100);
+        log(s, 'ev.prisonerAction', { a: s.playerFaction, action: cmd.action,
+          rulerEn: character.name.en, rulerAr: character.name.ar });
+      }
+      break;
+    }
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -406,6 +477,17 @@ function moveArmy(s: GameState, army: Army, target: string): void {
     s.factions[army.faction]!.prestige = clamp(
       s.factions[army.faction]!.prestige - 1 * prestigePenaltyMultiplier(s.dynasties[army.faction]!.ruler, 'war'), 0, 100);
     log(s, 'ev.siegeStarted', { a: army.faction, province: target });
+    const defenderArmy = s.armies.find((a) => a.faction === targetState.owner && a.province === target);
+    s.lastBattle = resolveBattle(s, target, army.faction, targetState.owner,
+      army.strength, defenderArmy?.strength ?? targetState.garrison,
+      army.maa ?? emptyMaa(), defenderArmy?.maa ?? emptyMaa(),
+      PROVINCE_BY_ID.get(target)?.terrain ?? 'plains');
+    army.strength = Math.max(100, army.strength - s.lastBattle.attackerCasualties);
+    if (defenderArmy) {
+      defenderArmy.strength = Math.max(0, defenderArmy.strength - s.lastBattle.defenderCasualties);
+    } else {
+      targetState.garrison = Math.max(0, targetState.garrison - s.lastBattle.defenderCasualties);
+    }
   } else {
     army.besieging = null;
     log(s, 'ev.armyMoved', { a: army.faction, province: target });
@@ -581,6 +663,24 @@ function tickInPlace(s: GameState): void {
   if (s.pendingEvent) return; // simulation paused until the player chooses
   s.tick += 1;
   s.monthCE += 1;
+  schemesTick(s, (key, params) => log(s, key, params));
+  lifestyleTick(s);
+  // Opinion-driven court loyalty drift + commander defection pressure.
+  {
+    const rulerChar = Object.values(s.characters).find(
+      (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+    if (rulerChar) {
+      const courtiers = Object.values(s.characters).filter(
+        (c) => c.alive && c.factionId === s.playerFaction && c.id !== rulerChar.id);
+      if (courtiers.length) {
+        const avg = courtiers.reduce((sum, c) => sum + getOpinion(s, c.id, rulerChar.id), 0) / courtiers.length;
+        const me = s.factions[s.playerFaction]!;
+        for (const court of COURT_FACTIONS) {
+          me.court[court] = clamp(me.court[court] + (avg > 25 ? 0.3 : avg < -25 ? -0.5 : 0), 0, 100);
+        }
+      }
+    }
+  }
   if (s.monthCE > 12) { s.monthCE = 1; s.yearCE += 1; }
 
   // Economy, court drift, war exhaustion decay.

@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import MapCanvas from '../map/MapCanvas';
 import { MAP_MODES, type MapMode } from './MapModeBar';
 import HudLayout, { type DrawerId, type HudAlert, type HudResource } from './HudLayout';
+import { LIFESTYLES, MAJOR_DECISIONS } from '../engine/lifestyle';
+import { MAA_TYPES, MAA_COST } from '../engine/combat';
+import type { SchemeType } from '../engine/types';
 import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../engine/data/factions';
 import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
@@ -175,31 +178,84 @@ export default function App() {
         <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
       </>);
       case 'military': return (<>
-        <p>{t(lang, 'hud.army')}: {armyStrength}</p>
-        <p>{t(lang, 'hud.upkeep')}: -{upkeep}{t(lang, 'hud.perMonth')}</p>
+        <p>{t(lang, 'hud.army')}: {armyStrength} · {t(lang, 'hud.upkeep')}: -{upkeep}{t(lang, 'hud.perMonth')}</p>
+        {MAA_TYPES.map((maa) => (
+          <p key={maa}>{t(lang, `maa.${maa}` as StringKey)}: {state.armies
+            .filter((a) => a.faction === state.playerFaction)
+            .reduce((sum, a) => sum + (a.maa?.[maa] ?? 0), 0)}
+            <button disabled={me.treasury < MAA_COST[maa]}
+              onClick={() => dispatch({ type: 'recruitMaa', maa })}>
+              {t(lang, 'maa.recruit')} ({MAA_COST[maa]})
+            </button></p>
+        ))}
         <button disabled={me.treasury < 120}
           onClick={() => dispatch({ type: 'hireMercenaries', faction: state.playerFaction })}>
           {t(lang, 'hireMercs')}
         </button>
+        {state.prisoners.filter((pr) => pr.captorFaction === state.playerFaction).map((pr) => {
+          const c = state.characters[pr.characterId];
+          return c ? (<p key={pr.characterId}>{lang === 'ar' ? c.name.ar : c.name.en}
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId: c.id, action: 'ransom' })}>{t(lang, 'prisoner.ransom')}</button>
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId: c.id, action: 'execute' })}>{t(lang, 'prisoner.execute')}</button>
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId: c.id, action: 'release' })}>{t(lang, 'prisoner.release')}</button>
+          </p>) : null;
+        })}
       </>);
       case 'court': return (<>
         {COURT_FACTIONS.map((court) => (
           <p key={court}>{courtLabel(court)}: {Math.round(me.court[court])}</p>
         ))}
       </>);
-      case 'intrigue': return (<>
-        <p>{t(lang, 'hud.alertLoyalty')}: {Math.min(...COURT_FACTIONS.map((c) => Math.round(me.court[c])))}</p>
-        <p>{state.flags.length} ✦</p>
-      </>);
+      case 'intrigue': {
+        const targets = Object.values(state.characters)
+          .filter((c) => c.alive && c.factionId !== state.playerFaction)
+          .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 8);
+        return (<>
+          {state.schemes.length === 0 && <p>{t(lang, 'scheme.none')}</p>}
+          {state.schemes.map((scheme) => (
+            <p key={scheme.type}>{t(lang, `scheme.${scheme.type}` as StringKey)} — {t(lang, 'scheme.progress')} {scheme.progress}/10 · {t(lang, 'scheme.success')} {scheme.successChance}% · {t(lang, 'scheme.secrecy')} {scheme.secrecy}%
+              {Object.values(state.characters)
+                .filter((c) => c.alive && c.factionId === state.characters[scheme.targetId]?.factionId && !scheme.agents.includes(c.id))
+                .slice(0, 2).map((agent) => (
+                  <button key={agent.id} onClick={() => dispatch({ type: 'bribeAgent', scheme: scheme.type, agentId: agent.id })}>
+                    {t(lang, 'scheme.bribe')}: {lang === 'ar' ? agent.name.ar : agent.name.en}
+                  </button>
+                ))}
+            </p>
+          ))}
+          {targets.map((target) => (
+            <p key={target.id}>{lang === 'ar' ? target.name.ar : target.name.en}
+              {(['sway', 'befriend', 'assassinate', 'fabricate_claim', 'sow_dissent'] as SchemeType[]).map((scheme) => (
+                <button key={scheme} onClick={() => dispatch({ type: 'startScheme', scheme, targetId: target.id })}>
+                  {t(lang, `scheme.${scheme}` as StringKey)}
+                </button>
+              ))}
+            </p>
+          ))}
+        </>);
+      }
       case 'characters': return (<>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
       </>);
       case 'decisions': return (<>
-        {caliphateEligible(state)
-          ? <button onClick={() => dispatch({ type: 'proclaimCaliphate' })}>{t(lang, 'proclaimCaliphate')}</button>
-          : <p>—</p>}
-        <p>{lang === 'ar' ? stateBookmark.nameAr : stateBookmark.nameEn}</p>
+        {LIFESTYLES.map((lifestyle) => (
+          <p key={lifestyle}>
+            <button className={state.lifestyle === lifestyle ? 'active' : ''}
+              onClick={() => dispatch({ type: 'setLifestyle', lifestyle })}>
+              {t(lang, `lifestyle.${lifestyle}` as StringKey)}
+            </button> {t(lang, 'lifestyle.tier')} {state.perks[lifestyle]}/3
+          </p>
+        ))}
+        <p>{t(lang, 'lifestyle.focus')}: {state.focusPoints}
+          <button onClick={() => dispatch({ type: 'unlockPerk' })}>{t(lang, 'lifestyle.unlock')}</button></p>
+        {MAJOR_DECISIONS.map((decision) => (
+          <p key={decision.id}>{t(lang, decision.labelKey as StringKey)} ({decision.goldCost})
+            <button disabled={!decision.available(state)}
+              onClick={() => dispatch({ type: 'enactDecision', decisionId: decision.id })}>
+              {t(lang, 'decision.enact')}
+            </button></p>
+        ))}
       </>);
     }
   };
@@ -423,7 +479,7 @@ export default function App() {
             rulerAge={rulerAge(playerDynasty.ruler, state.yearCE)}
             rulerRank={state.flags.includes('caliphate_proclaimed') || state.bookmarkId === '366ah' ? 'caliph' : 'ruler'}
             spouse={spouseCharacter} heir={heirCharacter}
-            stress={Math.min(300, me.warExhaustion * 3)}
+            stress={state.stress}
             resources={hudResources} alerts={hudAlerts}
             dateAH={t(lang, 'dateAH', { month: monthsAH[hijri.month - 1] ?? '', year: hijri.year })}
             dateCE={t(lang, 'dateCE', { month: monthsCE[state.monthCE - 1] ?? '', year: state.yearCE })}
@@ -509,6 +565,32 @@ export default function App() {
           onAssign={(characterId, armyId) => dispatch({ type: 'assignCommander', characterId, armyId })}
           onAppoint={(characterId, office) => dispatch({ type: 'appointScholar', characterId, office })}
           onInvite={(characterId) => dispatch({ type: 'inviteScholar', characterId })} />
+      )}
+      {state.pendingMentalBreak && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'stress.break')} — {Math.round(state.stress)}/300</h2>
+            <div className="eventChoices">
+              {(['stress.retreat', 'stress.crackdown', 'stress.coping'] as StringKey[]).map((key, i) => (
+                <button key={key} className="eventChoice"
+                  onClick={() => dispatch({ type: 'mentalBreakChoice', choice: i as 0 | 1 | 2 })}>
+                  <span>{t(lang, key)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {state.lastBattle && !state.pendingEvent && (
+        <div className="battleReport">
+          <strong>{t(lang, 'battle.report')}: {provinceName(lang, state.lastBattle.provinceId)} — {state.lastBattle.attackerWon ? t(lang, 'battle.won') : t(lang, 'battle.lost')}</strong>
+          <span>{t(lang, 'battle.attacker')} {factionName(lang, state.lastBattle.attackerFaction)} {state.lastBattle.attackerStrength} · {t(lang, 'battle.casualties')} {state.lastBattle.attackerCasualties}</span>
+          <span>{t(lang, 'battle.defender')} {factionName(lang, state.lastBattle.defenderFaction)} {state.lastBattle.defenderStrength} · {t(lang, 'battle.casualties')} {state.lastBattle.defenderCasualties}</span>
+          <span>{t(lang, 'battle.counter')}: {Math.round(state.lastBattle.counterEfficiency * 100)}%</span>
+          {state.lastBattle.champions.filter((c) => c.outcome !== 'unharmed').map((c) => (
+            <span key={c.characterId}>{lang === 'ar' ? state.characters[c.characterId]?.name.ar : state.characters[c.characterId]?.name.en}: {c.outcome}</span>
+          ))}
+        </div>
       )}
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
