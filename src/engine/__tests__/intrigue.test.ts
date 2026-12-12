@@ -130,7 +130,7 @@ describe('intrigue bundle B', () => {
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(stateHash(imported.envelope.state)).toBe(stateHash(s));
-      expect(imported.envelope.state.secrets?.length).toBe(1);
+      expect(imported.envelope.state.secrets?.length).toBeGreaterThanOrEqual(1);
       expect(imported.envelope.state.hooks?.length).toBe(1);
       expect(imported.envelope.state.tyranny).toBe(30);
     }

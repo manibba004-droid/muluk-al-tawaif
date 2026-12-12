@@ -111,6 +111,17 @@ export interface GameState {
   activityCooldowns?: Record<string, number>;
   pendingActivityStage?: { stage: number; variant: number } | null;
   pendingInvitation?: { fromFaction: string; hostId: string; kind: ActivityType } | null;
+  governors?: Record<string, string>;
+  wanderers?: Wanderer[];
+  provincePop?: Record<string, { rural: number; urban: number; trend: number }>;
+  populationSeeded?: boolean;
+}
+
+export type WandererArchetype = 'agronomist' | 'physician' | 'poet_jurist'
+  | 'steward' | 'frontier_captain';
+export interface Wanderer {
+  characterId: string; archetype: WandererArchetype;
+  courtFaction: string; sinceTick: number;
 }
 
 export type ActivityType = 'majlis' | 'hunt' | 'banquet';
@@ -205,4 +216,7 @@ export type Command =
   | { type: 'startActivity'; activity: ActivityType;
       extravagance: 'modest' | 'splendid'; intent: ActivityIntent; targetId?: string }
   | { type: 'activityChoice'; choice: 0 | 1 }
-  | { type: 'invitationResponse'; accept: boolean };
+  | { type: 'invitationResponse'; accept: boolean }
+  | { type: 'appointGovernor'; provinceId: string; characterId: string }
+  | { type: 'dismissGovernor'; provinceId: string }
+  | { type: 'hireWanderer'; characterId: string };

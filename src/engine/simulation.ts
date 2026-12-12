@@ -24,6 +24,10 @@ import { blackmailCharacter, grantHook, useHookPayment } from './hooks';
 import { addDread, dreadTick } from './dread';
 import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyranny';
 import { activityChoice, activityDayTick, startActivity } from './activities';
+import { enforceSoftCap, seedExtendedFamilies } from './population';
+import { appointGovernor, dismissGovernor, governorsTick, remittanceEfficiency } from './governors';
+import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
+import { populationModifier, provincePopTick, seedProvincePop } from './provincePop';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -118,6 +122,9 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     const dakhilArmy = state.armies.find((a) => a.faction === 'umayyad');
     if (dakhilArmy) dakhilArmy.strength = 4500;
   }
+  seedExtendedFamilies(state);
+  seedProvincePop(state);
+  seedWanderers(state);
   return state;
 }
 
@@ -603,6 +610,11 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       }
       break;
     }
+    case 'appointGovernor': appointGovernor(s, cmd.provinceId, cmd.characterId); break;
+    case 'dismissGovernor':
+      dismissGovernor(s, cmd.provinceId, (k, p) => log(s, k, p)); break;
+    case 'hireWanderer':
+      hireWanderer(s, cmd.characterId, (k, p) => log(s, k, p)); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -1018,6 +1030,10 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   secretsTick(s, (key, params) => log(s, key, params));
   dreadTick(s);
   tyrannyTick(s);
+  governorsTick(s, (key, params) => log(s, key, params));
+  wanderersTick(s);
+  provincePopTick(s);
+  enforceSoftCap(s);
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {
@@ -1047,7 +1063,8 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       const sulhFactor = prov.sulhUntilTick > s.tick ? 0.6 : 1; // sulh: lower tax output
       const unrestFactor = 1 - prov.unrest / 200;
       const irrigation = s.provinceUpgrades?.[pid]?.irrigation ?? 0;
-      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * (1 + irrigation * 0.25) * sulhFactor * unrestFactor;
+      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * (1 + irrigation * 0.25) * sulhFactor * unrestFactor
+        * remittanceEfficiency(s, pid) * populationModifier(s, pid);
     }, 0) * 2.2 * taxMult * (Object.values(s.characters).some((c) => c.alive && c.factionId === id && c.courtOffice === 'vizier') ? 1.05 : 1));
     const armyUpkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.004);
     const courtAdmin = Math.round(4 + provs.length * 3 + f.prestige * 0.1 + Math.max(0, f.treasury - 1500) * 0.025);

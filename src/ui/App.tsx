@@ -8,6 +8,7 @@ import TitleScreen from './TitleScreen';
 import EndgameModal from './EndgameModal';
 import CharacterActionPanel from './CharacterActionPanel';
 import ActivitiesPanel from './ActivitiesPanel';
+import { remittanceEfficiency } from '../engine/governors';
 import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
 import { formatGregorian, formatHijri } from '../engine/calendar';
@@ -93,6 +94,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
   const [dossierId, setDossierId] = useState<string | null>(null);
+  const [governorPicker, setGovernorPicker] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<MapMode>('political');
   const [showScenario, setShowScenario] = useState(false);
   const [provinceOpen, setProvinceOpen] = useState(false);
@@ -445,6 +447,22 @@ export default function App() {
           setMuted((m) => { setAudioMuted(!m); return !m; });
         }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
+        <h3>{t(lang, 'wanderers.title')}</h3>
+        {(state.wanderers ?? []).map((wanderer) => {
+          const c = state.characters[wanderer.characterId];
+          if (!c) return null;
+          return (
+            <p key={wanderer.characterId}>
+              <button onClick={() => setDossierId(c.id)}>
+                {lang === 'ar' ? c.name.ar : c.name.en}</button>
+              {' '}<span className="relBadge">
+                {t(lang, `archetype.${wanderer.archetype}` as StringKey)}</span>
+              {' '}{factionName(lang, wanderer.courtFaction)}
+              <button onClick={() => dispatch({ type: 'hireWanderer', characterId: c.id })}>
+                {t(lang, 'wanderers.hire')} (100)</button>
+            </p>
+          );
+        })}
       </>);
       case 'decisions': return (<>
         <ActivitiesPanel state={state} lang={lang} dispatch={dispatch} />
@@ -718,6 +736,49 @@ export default function App() {
                 </dd>
                 <dd className="statRow" title={t(lang, 'wealth')}>
                   <MedievalIcon name="dinar" size={15} /> {selSeed.wealth}
+                </dd>
+                {state.provincePop?.[selSeed.id] && (
+                  <dd className="popStrip">
+                    <strong>{t(lang, 'pop.title')}</strong><br />
+                    {t(lang, 'pop.rural')}: {state.provincePop[selSeed.id]!.rural.toLocaleString()}
+                    {' · '}{t(lang, 'pop.urban')}: {state.provincePop[selSeed.id]!.urban.toLocaleString()}
+                    <br />{t(lang, 'pop.total')}: {(state.provincePop[selSeed.id]!.rural +
+                      state.provincePop[selSeed.id]!.urban).toLocaleString()}
+                    {' · '}{t(lang, 'pop.trend')}: {state.provincePop[selSeed.id]!.trend > 0 ? '+' : ''}
+                    {state.provincePop[selSeed.id]!.trend}
+                  </dd>
+                )}
+                <dd className="governorCard">
+                  <strong>{t(lang, 'governor.title')}</strong><br />
+                  {(() => {
+                    const gid = state.governors?.[selSeed.id];
+                    const governor = gid ? state.characters[gid] : undefined;
+                    return governor ? (
+                      <span>
+                        <button onClick={() => setDossierId(governor.id)}>
+                          {lang === 'ar' ? governor.name.ar : governor.name.en}
+                        </button>
+                        {' '}{t(lang, 'statecraft')} {governor.statecraft}
+                        {' · '}{t(lang, 'governor.efficiency')}{' '}
+                        {remittanceEfficiency(state, selSeed.id).toFixed(2)}x
+                      </span>
+                    ) : FACTION_BY_ID.get(selState.owner)?.capital === selSeed.id
+                      ? <span>{lang === 'ar'
+                          ? state.dynasties[selState.owner]?.ruler.nameAr
+                          : state.dynasties[selState.owner]?.ruler.nameEn} · 1.00x</span>
+                      : <span>{t(lang, 'governor.none')}</span>;
+                  })()}
+                  {selState.owner === state.playerFaction && (
+                    <span>
+                      <button onClick={() => setGovernorPicker(selSeed.id)}>
+                        {t(lang, 'governor.appoint')}</button>
+                      {state.governors?.[selSeed.id] && (
+                        <button onClick={() => dispatch({
+                          type: 'dismissGovernor', provinceId: selSeed.id })}>
+                          {t(lang, 'governor.dismiss')}</button>
+                      )}
+                    </span>
+                  )}
                 </dd>
                 {selArmies.map((a) => (
                   <dd key={a.id}>
@@ -997,6 +1058,34 @@ export default function App() {
           </div>
         );
       })()}
+      {governorPicker && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'governor.candidates')} — {provinceName(lang, governorPicker)}</h2>
+            <div className="eventChoices">
+              {Object.values(state.characters)
+                .filter((c) => c.alive && c.factionId === state.playerFaction &&
+                  c.role !== 'ruler')
+                .sort((a, b) => b.statecraft - a.statecraft)
+                .slice(0, 10)
+                .map((candidate) => (
+                  <button key={candidate.id} className="eventChoice"
+                    onClick={() => {
+                      dispatch({ type: 'appointGovernor',
+                        provinceId: governorPicker, characterId: candidate.id });
+                      setGovernorPicker(null);
+                    }}>
+                    <span>{lang === 'ar' ? candidate.name.ar : candidate.name.en}
+                      {' · '}{t(lang, 'statecraft')} {candidate.statecraft}
+                      {' · '}{t(lang, 'charLoyalty')} {candidate.loyalty}</span>
+                  </button>
+                ))}
+              <button className="eventChoice" onClick={() => setGovernorPicker(null)}>
+                <span>{t(lang, 'proposal.refuse')}</span></button>
+            </div>
+          </div>
+        </div>
+      )}
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
         return ev ? (
