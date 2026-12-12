@@ -30,6 +30,8 @@ main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 0; height: ca
 .panel h2 { margin: 0 0 10px; font-size: 16px; text-transform: uppercase; letter-spacing: 1.5px; border-bottom: 1px solid var(--gold); padding-bottom: 5px; }
 .panel label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; margin-bottom: 8px; }
 .desc { font-style: italic; font-size: 13px; opacity: .85; }
+.mapStage { position: relative; display: flex; }
+.mapStage .mapWrap { flex: 1; }
 .mapWrap { position: relative; min-height: 420px; overflow: hidden; }
 .mapWrap canvas { display: block; cursor: grab; }
 .mapWrap canvas:active { cursor: grabbing; }
@@ -37,6 +39,10 @@ main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 0; height: ca
   position: absolute; pointer-events: none; background: rgba(43,29,14,.92); color: #f3e5c3;
   padding: 6px 10px; border-radius: 3px; font-size: 13px; display: flex; flex-direction: column; z-index: 5;
 }
+.mapModeBar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; background: rgba(248,240,218,.92); border: 1px solid #8a6d3b; border-radius: 4px; padding: 3px; box-shadow: 0 2px 8px rgba(43,29,14,.35); z-index: 5; }
+.mapModeBar button { font-family: Georgia, "Noto Naskh Arabic", serif; font-size: 12.5px; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px 10px; cursor: pointer; color: #2b1d0e; white-space: nowrap; }
+.mapModeBar button.active { background: #2e6e4e; color: #f3e5c3; border-color: #c9962e; }
+@media (max-width: 700px) { .mapModeBar button { font-size: 11px; padding: 4px 6px; } }
 .mapHint { position: absolute; bottom: 8px; inset-inline-start: 10px; font-size: 12px; font-style: italic; background: rgba(248,240,218,.75); padding: 3px 8px; border-radius: 3px; }
 .courtRow { display: grid; grid-template-columns: 1fr 70px 26px; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 13px; }
 .courtRow button { grid-column: 1 / -1; }

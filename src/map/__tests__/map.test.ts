@@ -73,3 +73,59 @@ describe('color-ID picking', () => {
     expect([px, py]).toEqual([0, 0]);
   });
 });
+
+import { avoidCollisions, boxesOverlap, lodAlphas, realmClusters } from '../labelLayout';
+import { STRINGS } from '../../i18n/strings';
+
+describe('LOD labels and realm clusters', () => {
+  it('contiguous clusters: sea straits do not connect, largest cluster wins', () => {
+    const owners = { a: 'x', b: 'x', c: 'x', d: 'y' };
+    const adjacency = {
+      a: [{ to: 'b', kind: 'land' }],
+      b: [{ to: 'a', kind: 'land' }, { to: 'c', kind: 'sea_strait' }],
+      c: [{ to: 'b', kind: 'sea_strait' }, { to: 'd', kind: 'land' }],
+      d: [{ to: 'c', kind: 'land' }],
+    };
+    const centers: Record<string, [number, number]> = {
+      a: [0, 40], b: [1, 40], c: [2, 40], d: [3, 40],
+    };
+    const clusters = realmClusters(owners, adjacency, centers);
+    const x = clusters.find((c) => c.faction === 'x')!;
+    expect(x.provinces.sort()).toEqual(['a', 'b']); // c isolated by strait
+    expect(x.span).toBeGreaterThan(0);
+    expect(Number.isFinite(x.angle)).toBe(true);
+  });
+  it('real 422 owners produce realm clusters covering largest realms', () => {
+    const owners = BOOKMARKS.find((b) => b.id === 'fall-of-caliphate')!.owners;
+    const centers = Object.fromEntries(MAP.provinces.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
+    const clusters = realmClusters(owners, MAP.adjacency, centers);
+    expect(clusters.length).toBeGreaterThan(5);
+    expect(clusters[0]!.area).toBeGreaterThanOrEqual(3);
+  });
+  it('collision avoidance keeps priority labels, drops overlaps', () => {
+    const labels = [
+      { id: 'low', priority: 1, box: { x: 0, y: 0, w: 50, h: 12 } },
+      { id: 'high', priority: 10, box: { x: 10, y: 2, w: 50, h: 12 } },
+      { id: 'far', priority: 1, box: { x: 200, y: 0, w: 50, h: 12 } },
+    ];
+    const kept = avoidCollisions(labels).map((l) => l.id);
+    expect(kept).toContain('high');
+    expect(kept).toContain('far');
+    expect(kept).not.toContain('low');
+    expect(boxesOverlap(labels[0]!.box, labels[1]!.box)).toBe(true);
+    expect(boxesOverlap(labels[0]!.box, labels[2]!.box)).toBe(false);
+  });
+  it('LOD alphas cross-fade with scale', () => {
+    expect(lodAlphas(80)).toEqual({ realm: 1, province: 0 });
+    expect(lodAlphas(140)).toEqual({ realm: 0, province: 1 });
+    const mid = lodAlphas(110);
+    expect(mid.realm + mid.province).toBeCloseTo(1, 6);
+  });
+  it('EN/AR localization keys for all 4 map modes', () => {
+    for (const k of ['mapMode.political', 'mapMode.terrain', 'mapMode.diplomacy', 'mapMode.stability'] as const) {
+      expect(STRINGS.en[k], k).toBeTruthy();
+      expect(STRINGS.ar[k], k).toBeTruthy();
+    }
+    expect(Object.keys(STRINGS.ar).sort()).toEqual(Object.keys(STRINGS.en).sort());
+  });
+});

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import MapCanvas from '../map/MapCanvas';
+import MapModeBar, { MAP_MODES, type MapMode } from './MapModeBar';
 import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../engine/data/factions';
 import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
@@ -33,6 +34,17 @@ export default function App() {
   const [previewFaction, setPreviewFaction] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
+  const [mapMode, setMapMode] = useState<MapMode>('political');
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const found = MAP_MODES.find((m) => m.shortcut === e.key);
+      if (found && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
+        setMapMode(found.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [speed, setSpeed] = useState(900);
 
   const dispatch = (cmd: Command) => setState((s) => applyCommand(s, cmd));
@@ -301,7 +313,10 @@ export default function App() {
           </section>
         </aside>
 
-        <MapCanvas state={state} lang={lang} selected={selected} onSelect={setSelected} />
+        <div className="mapStage">
+          <MapCanvas state={state} lang={lang} selected={selected} onSelect={setSelected} mode={mapMode} />
+          <MapModeBar lang={lang} mode={mapMode} onChange={setMapMode} />
+        </div>
 
         <aside className="panel">
           <section>

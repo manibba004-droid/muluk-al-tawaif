@@ -9,11 +9,21 @@ import { drawTerrain } from './terrainLayer';
 import { buildBorderTopology, classifyBorders, drawBorders } from './borderRenderer';
 import { clampView, fitView, panBy, pinchView, zoomAt, type View } from './camera';
 import { decodePickPixel, encodePickColor, pickSurface, worldToPick } from './picking';
+import { avoidCollisions, lodAlphas, realmClusters } from './labelLayout';
+import {
+  drawArmyBanner, drawCapitalIcon, drawMarchArrow, drawPortIcon, drawQasbaIcon,
+  drawSiegeIcon, drawStraitMarker, drawTributeArrow,
+} from './overlays';
+import type { MapMode } from '../ui/MapModeBar';
+import { ADJACENCY } from '../engine/mapData';
+import { hasTruce, inLeague } from '../engine/simulation';
 
 interface Props {
   state: GameState; lang: Lang; selected: string | null;
   onSelect: (provinceId: string | null) => void;
+  mode?: MapMode;
 }
+const PORTS = new Set(['algeciras', 'tangier', 'ceuta', 'almeria', 'valencia', 'seville']);
 
 const COS = Math.cos((38.5 * Math.PI) / 180);
 const project = (lon: number, lat: number): [number, number] => [lon * COS, -lat];
@@ -23,7 +33,7 @@ const BOUNDS = {
 };
 const TERRAIN_W = 2400;
 
-export default function MapCanvas({ state, lang, selected, onSelect }: Props) {
+export default function MapCanvas({ state, lang, selected, onSelect, mode = 'political' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
@@ -34,6 +44,11 @@ export default function MapCanvas({ state, lang, selected, onSelect }: Props) {
   const redraw = () => setFrame((n) => n + 1);
 
   const topology = useMemo(() => buildBorderTopology(MAP.provinces), []);
+  const [phase, setPhase] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setPhase((n) => n + 1), 140);
+    return () => clearInterval(timer);
+  }, []);
 
   // Offscreen terrain base layer, rendered once in world space.
   const terrain = useMemo(() => {
@@ -121,18 +136,54 @@ export default function MapCanvas({ state, lang, selected, onSelect }: Props) {
       MAP.provinces.map((p) => [p.id, state.provinces[p.id]?.owner ?? '']));
     // Watercolor wash: translucent faction tint so parchment/terrain show
     // through the center; stronger inner glow along realm perimeters.
+    const focusFaction = selected ? owners[selected] : state.playerFaction;
+    const washFor = (pid: string): string => {
+      const owner = owners[pid] ?? '';
+      if (mode === 'terrain') return '#8a6d3b3d';
+      if (mode === 'stability') {
+        const unrest = state.provinces[pid]?.unrest ?? 0;
+        const t = Math.max(0, Math.min(1, unrest / 80));
+        const r = Math.round(232 - t * 60), g = Math.round(217 - t * 130), b = Math.round(174 - t * 120);
+        return `rgba(${r},${g},${b},0.82)`;
+      }
+      if (mode === 'diplomacy') {
+        if (owner === focusFaction) return '#2e8b57a8';
+        if (inLeague(state, focusFaction ?? '', owner) ||
+            state.marriages.some((m) => (m.a === focusFaction && m.b === owner) || (m.b === focusFaction && m.a === owner))) return '#3a6ea8a8';
+        if (hasTruce(state, focusFaction ?? '', owner)) return '#708090a8';
+        const atWar = state.armies.some((a) =>
+          (a.faction === focusFaction && a.besieging && owners[a.besieging] === owner) ||
+          (a.faction === owner && a.besieging && owners[a.besieging] === focusFaction));
+        if (atWar) return '#b03030a8';
+        return '#9a8a6a66';
+      }
+      const color = FACTION_BY_ID.get(owner)?.color ?? '#999';
+      return color + (pid === selected ? 'b8' : '7a');
+    };
     for (const p of MAP.provinces) {
-      const color = FACTION_BY_ID.get(owners[p.id] ?? '')?.color ?? '#999';
+      const wash = washFor(p.id);
       ctx.beginPath();
       for (const poly of p.polygons) for (const ring of poly) trace(ring);
-      ctx.fillStyle = color + (p.id === selected ? 'b8' : '7a');
+      ctx.fillStyle = wash;
       ctx.fill('evenodd');
-      ctx.save();
-      ctx.clip('evenodd');
-      ctx.strokeStyle = color + 'cc';
-      ctx.lineWidth = 9;
-      ctx.stroke();
-      ctx.restore();
+      if (mode === 'political') {
+        ctx.save();
+        ctx.clip('evenodd');
+        ctx.strokeStyle = (FACTION_BY_ID.get(owners[p.id] ?? '')?.color ?? '#999') + 'cc';
+        ctx.lineWidth = 9;
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (mode === 'diplomacy' && hasTruce(state, focusFaction ?? '', owners[p.id] ?? '') && owners[p.id] !== focusFaction) {
+        ctx.save();
+        ctx.clip('evenodd');
+        ctx.strokeStyle = 'rgba(240,240,240,0.35)';
+        ctx.lineWidth = 3;
+        for (let d = -h; d < w + h; d += 14) {
+          ctx.beginPath(); ctx.moveTo(d, 0); ctx.lineTo(d + h, h); ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     // Dissolved borders: internal dashed, external thick ink, coast engraved.
     drawBorders(ctx, classifyBorders(topology, owners), toScreen);
@@ -165,37 +216,140 @@ export default function MapCanvas({ state, lang, selected, onSelect }: Props) {
       ctx.stroke();
     }
     ctx.restore();
-    // Capitals, labels, army counters.
-    ctx.textAlign = 'center';
+    // Strait crossing markers (animated dashed maritime links).
+    const straitSeen = new Set<string>();
+    for (const p of MAP.provinces) {
+      for (const edge of ADJACENCY[p.id] ?? []) {
+        if (edge.kind !== 'sea_strait') continue;
+        const id = [p.id, edge.to].sort().join('|');
+        if (straitSeen.has(id)) continue;
+        straitSeen.add(id);
+        const other = PROVINCE_BY_ID.get(edge.to)!;
+        const seed = PROVINCE_BY_ID.get(p.id)!;
+        drawStraitMarker(ctx, toScreen(seed.lon, seed.lat), toScreen(other.lon, other.lat), phase * 1.4);
+      }
+    }
+    // Terrain mode: mountain-pass badges + supply coverage.
+    if (mode === 'terrain') {
+      const seen = new Set<string>();
+      for (const p of MAP.provinces) {
+        for (const edge of ADJACENCY[p.id] ?? []) {
+          if (edge.kind !== 'mountain_pass') continue;
+          const id = [p.id, edge.to].sort().join('|');
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const a = PROVINCE_BY_ID.get(p.id)!, b = PROVINCE_BY_ID.get(edge.to)!;
+          const [x, y] = toScreen((a.lon + b.lon) / 2, (a.lat + b.lat) / 2);
+          ctx.fillStyle = 'rgba(243,229,195,0.9)';
+          ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#2b1d0e'; ctx.font = '8px Georgia, serif'; ctx.textAlign = 'center';
+          ctx.fillText('▲', x, y + 2.8);
+        }
+      }
+    }
+    // Diplomacy mode: parias tribute flow arrows between capitals.
+    if (mode === 'diplomacy') {
+      for (const tribute of state.tributes) {
+        const payer = FACTION_BY_ID.get(tribute.payer);
+        const receiver = FACTION_BY_ID.get(tribute.receiver);
+        if (!payer || !receiver) continue;
+        const a = PROVINCE_BY_ID.get(payer.capital)!, b = PROVINCE_BY_ID.get(receiver.capital)!;
+        drawTributeArrow(ctx, toScreen(a.lon, a.lat), toScreen(b.lon, b.lat), tribute.amount);
+      }
+    }
+    // Icons: capitals, qasba towers, ports, stability tiers.
     for (const p of MAP.provinces) {
       const seed = PROVINCE_BY_ID.get(p.id)!;
       const [x, y] = toScreen(p.lon, p.lat);
       const isCapital = FACTION_BY_ID.get(owners[p.id] ?? '')?.capital === p.id;
-      if (isCapital) {
-        ctx.fillStyle = '#f3e5c3'; ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 5, y); ctx.closePath();
-        ctx.fill(); ctx.stroke();
+      if (isCapital) drawCapitalIcon(ctx, x, y - 4, view.scale > 110 ? 1.15 : 0.9);
+      else if (mode === 'stability' || view.scale > 105) {
+        drawQasbaIcon(ctx, x - 12, y + 6, seed.fortification);
       }
-      if (view.scale > 42 || isCapital) {
-        ctx.font = `${lang === 'ar' ? 12 : 10.5}px Georgia, "Noto Naskh Arabic", serif`;
-        ctx.fillStyle = 'rgba(35,24,12,0.92)';
-        ctx.fillText(lang === 'ar' ? seed.nameAr : seed.nameEn, x, y + (isCapital ? 17 : 4));
+      if (PORTS.has(p.id) && view.scale > 72) drawPortIcon(ctx, x + 13, y + 8);
+      if (mode === 'stability') {
+        ctx.font = 'bold 9.5px Georgia, serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(35,24,12,0.95)';
+        const garrison = state.provinces[p.id]?.garrison ?? 0;
+        ctx.fillText(`⚑${seed.fortification} · ${Math.round(garrison / 100) / 10}k`, x, y + 20);
       }
+    }
+    // LOD labels: realm names (macro) cross-fading to province names.
+    const { realm: realmAlpha, province: provinceAlpha } = lodAlphas(view.scale);
+    ctx.textAlign = 'center';
+    if (realmAlpha > 0.03 && mode !== 'stability') {
+      const centers = Object.fromEntries(MAP.provinces.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
+      const clusters = realmClusters(owners, ADJACENCY, centers);
+      const realmLabels = clusters
+        .filter((c) => c.area >= 2)
+        .map((c) => {
+          const [x, y] = toScreen(c.center[0], c.center[1]);
+          const size = Math.max(11, Math.min(30, 9 + c.area * 1.5));
+          const name = lang === 'ar'
+            ? FACTION_BY_ID.get(c.faction)?.nameAr ?? c.faction
+            : FACTION_BY_ID.get(c.faction)?.nameEn ?? c.faction;
+          return { c, x, y, size, name, priority: c.area,
+            box: { x: x - size * 3.2, y: y - size / 2, w: size * 6.4, h: size } };
+        });
+      for (const label of avoidCollisions(realmLabels)) {
+        ctx.save();
+        ctx.globalAlpha = realmAlpha;
+        ctx.translate(label.x, label.y);
+        const angle = Math.max(-0.5, Math.min(0.5, label.c.angle));
+        ctx.rotate(lang === 'ar' ? 0 : angle);
+        ctx.font = `bold ${label.size}px Georgia, "Noto Naskh Arabic", serif`;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(248,240,218,0.85)';
+        ctx.strokeText(label.name, 0, 0);
+        ctx.fillStyle = 'rgba(35,24,12,0.95)';
+        ctx.fillText(label.name, 0, 0);
+        ctx.restore();
+      }
+    }
+    if (provinceAlpha > 0.03) {
+      const provinceLabels = MAP.provinces.map((p) => {
+        const seed = PROVINCE_BY_ID.get(p.id)!;
+        const [x, y] = toScreen(p.lon, p.lat);
+        const isCapital = FACTION_BY_ID.get(owners[p.id] ?? '')?.capital === p.id;
+        const name = lang === 'ar' ? seed.nameAr : seed.nameEn;
+        return { name, x, y: y + (isCapital ? 17 : 4), priority: isCapital ? 10 : 1,
+          box: { x: x - 34, y: y - 6, w: 68, h: 14 } };
+      });
+      ctx.save();
+      ctx.globalAlpha = provinceAlpha;
+      ctx.font = `${lang === 'ar' ? 12 : 10.5}px Georgia, "Noto Naskh Arabic", serif`;
+      for (const label of avoidCollisions(provinceLabels)) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(248,240,218,0.8)';
+        ctx.strokeText(label.name, label.x, label.y);
+        ctx.fillStyle = 'rgba(35,24,12,0.95)';
+        ctx.fillText(label.name, label.x, label.y);
+      }
+      ctx.restore();
+    }
+    // March arrows + siege rings + army banners.
+    for (const army of state.armies) {
+      if (!army.besieging) continue;
+      const from = PROVINCE_BY_ID.get(army.province)!;
+      const to = PROVINCE_BY_ID.get(army.besieging)!;
+      if (army.province !== army.besieging) {
+        drawMarchArrow(ctx, toScreen(from.lon, from.lat), toScreen(to.lon, to.lat), phase * 2);
+      }
+      const prov = state.provinces[army.besieging]!;
+      const maxFood = 40 + to.fortification * 18;
+      const [sx, sy] = toScreen(to.lon, to.lat);
+      drawSiegeIcon(ctx, sx + 16, sy - 14, prov.food / maxFood);
     }
     for (const army of state.armies) {
       const seed = PROVINCE_BY_ID.get(army.province)!;
       const [x, y] = toScreen(seed.lon + 0.28, seed.lat + 0.22);
-      ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2);
-      ctx.fillStyle = army.faction === state.playerFaction ? '#2b1d0e' : 'rgba(60,45,25,0.88)';
-      ctx.fill();
-      ctx.strokeStyle = army.supplied ? '#e8d9ae' : '#c0392b'; ctx.lineWidth = army.supplied ? 1 : 2; ctx.stroke();
-      ctx.fillStyle = '#f3e5c3'; ctx.font = 'bold 9px Georgia, serif';
-      ctx.fillText(`${Math.round(army.strength / 100) / 10}k`, x, y + 3);
-      if (army.besieging) {
-        ctx.strokeStyle = '#8c2b1d'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke();
-      }
+      const commander = Object.values(state.characters).find((c) => c.assignedArmyId === army.id);
+      const stars = commander ? Math.max(1, Math.round(commander.martial / 4)) : 0;
+      drawArmyBanner(ctx, x, y, {
+        strength: army.strength, stars, supplied: army.supplied,
+        player: army.faction === state.playerFaction, besieging: !!army.besieging,
+      });
     }
   });
 

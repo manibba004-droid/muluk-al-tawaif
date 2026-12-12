@@ -26,6 +26,8 @@ export const STRINGS = {
     truceUntil: 'Truce', tribute: 'Parias', perMonth: '/mo', league: 'League',
     gold: 'gold', language: 'العربية', hash: 'State hash', tick: 'Month',
     hint: 'Drag to pan · scroll to zoom · click a province to inspect',
+    'mapMode.political': 'Political', 'mapMode.terrain': 'Terrain & Passes',
+    'mapMode.diplomacy': 'Diplomacy', 'mapMode.stability': 'Stability',
     // Event log templates (engine emits keys + params; UI localizes)
     'ev.tributeAgreed': '{a} agreed to pay parias to {b}.',
     'ev.tributePaid': '{a} paid {amount} gold in parias to {b}.',
@@ -268,6 +270,8 @@ export const STRINGS = {
     truceUntil: 'هدنة', tribute: 'الجزية', perMonth: '/شهر', league: 'حلف',
     gold: 'ذهب', language: 'English', hash: 'بصمة الحالة', tick: 'الشهر',
     hint: 'اسحب للتحريك · عجلة الفأرة للتكبير · انقر مقاطعة لفحصها',
+    'mapMode.political': 'سياسي', 'mapMode.terrain': 'التضاريس والممرات',
+    'mapMode.diplomacy': 'الدبلوماسية', 'mapMode.stability': 'الاستقرار',
     'ev.tributeAgreed': 'وافق {a} على دفع الجزية إلى {b}.',
     'ev.tributePaid': 'دفع {a} {amount} ذهباً جزيةً إلى {b}.',
     'ev.tributeBankrupt': 'عجز {a} عن دفع الجزية! انهارت الهدنة.',
