@@ -121,6 +121,12 @@ export interface GameState {
   debaseCooldowns?: Record<string, number>;
   pendingFamine?: { provinceId: string } | null;
   holdings?: Record<string, HoldingState>;
+  households?: Record<string, Household>;
+  pendingHousehold?: { kind: 'equity' | 'plea' | 'whisper'; characterId: string } | null;
+}
+
+export interface Household {
+  wifeIds: string[]; concubineIds: string[]; ummWaladIds: string[];
 }
 
 export type HoldingType = 'madina' | 'hisn' | 'qarya' | 'mina';
@@ -245,5 +251,10 @@ export type Command =
   | { type: 'debaseDinars' }
   | { type: 'famineChoice'; choice: 0 | 1 }
   | { type: 'annexHolding'; holdingId: string }
+  | { type: 'takeConcubine'; characterId: string }
+  | { type: 'dismissConcubine'; characterId: string }
+  | { type: 'manumitMarry'; characterId: string }
+  | { type: 'divorceWife'; characterId: string }
+  | { type: 'householdChoice'; choice: 0 | 1 }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };

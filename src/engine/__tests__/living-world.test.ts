@@ -72,7 +72,7 @@ describe('living world pass 1', () => {
       (p) => p.owner === 'seville' && p.id !== 'seville')!.id;
     expect(remittanceEfficiency(s, provinceId)).toBe(0.82);
     const candidate = Object.values(s.characters)
-      .filter((c) => c.alive && c.factionId === 'seville' && c.role !== 'ruler')
+      .filter((c) => c.alive && c.factionId === 'seville' && c.role !== 'ruler' && c.gender === 'M' && c.birthYearHijri < 400)
       .sort((a, b) => b.statecraft - a.statecraft)[0]!;
     candidate.statecraft = 10;
     expect(appointGovernor(s, provinceId, candidate.id)).toBe(true);

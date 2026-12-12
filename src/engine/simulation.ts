@@ -32,6 +32,10 @@ import { buildWork } from './agriculture';
 import { autumnHarvest, famineChoice, rollWeather } from './harvest';
 import { borrowLoan, computeMonthlyBudget, debaseDinars, loansTick, repayLoan } from './treasury';
 import { annexHolding, captureProvinceHoldings, holdingsIn, seedHoldings } from './holdings';
+import {
+  dismissConcubine, divorceWife, householdChoice, householdTick,
+  manumitAndMarry, takeConcubine,
+} from './household';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -641,6 +645,32 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       }
       break;
     }
+    case 'takeConcubine': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) takeConcubine(s, ruler.id, cmd.characterId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'dismissConcubine': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) dismissConcubine(s, ruler.id, cmd.characterId);
+      break;
+    }
+    case 'manumitMarry': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) manumitAndMarry(s, ruler.id, cmd.characterId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'divorceWife': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) divorceWife(s, ruler.id, cmd.characterId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'householdChoice':
+      householdChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -1065,6 +1095,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   provincePopTick(s);
   enforceSoftCap(s);
   loansTick(s, (key, params) => log(s, key, params));
+  householdTick(s, (key, params) => log(s, key, params));
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {

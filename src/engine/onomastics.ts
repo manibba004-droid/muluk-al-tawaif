@@ -12,6 +12,9 @@ const ISM_M: [string, string][] = [
 const ISM_F: [string, string][] = [
   ['Fatima', 'فاطمة'], ['Maryam', 'مريم'], ['Aisha', 'عائشة'], ['Zaynab', 'زينب'],
   ['Khadija', 'خديجة'], ['Hafsa', 'حفصة'], ['Layla', 'ليلى'], ['Safiyya', 'صفية'],
+  ['Wallada', 'ولادة'], ['Subh', 'صبح'], ['Itimad', 'اعتماد'], ['Lubna', 'لبنى'],
+  ['Qasmuna', 'قسمونة'], ['Zahra', 'الزهراء'], ['Tarub', 'طروب'], ['Muzna', 'مزنة'],
+  ['Buthayna', 'بثينة'], ['Nazhun', 'نزهون'], ['Umm al-Kiram', 'أم الكرام'],
 ];
 const KUNYA_M: [string, string][] = [
   ['Abu al-Qasim', 'أبو القاسم'], ['Abu al-Walid', 'أبو الوليد'], ['Abu Bakr', 'أبو بكر'],

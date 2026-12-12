@@ -5,6 +5,7 @@ import { remittanceEfficiency } from './governors';
 import { populationModifier } from './provincePop';
 import { produceOf } from './agriculture';
 import { holdingShare } from './holdings';
+import { householdStipend } from './household';
 
 export interface MonthlyBudget {
   kharaj: number; suq: number; customs: number; pariasReceived: number;
@@ -65,7 +66,7 @@ export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBu
     .filter(([pid]) => provinces.includes(pid)).length;
   const courtSalaries = 4 + provinces.length * 3 + faction.prestige * 0.1 +
     Math.max(0, faction.treasury - 1500) * 0.025 +
-    officeholders * 1.5 + governors * 1;
+    officeholders * 1.5 + governors * 1 + householdStipend(s, factionId);
   const loanInterest = (s.loans ?? [])
     .filter((loan) => loan.factionId === factionId)
     .reduce((sum, loan) => sum + loan.principal * 0.007, 0);

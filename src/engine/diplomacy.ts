@@ -31,7 +31,10 @@ export function evaluateMarriageOffer(
     return { accepted: false, score: -100, reasons: [{ key: 'marriage.reason.dead', value: -100 }] };
   }
   if (ageOf(s, proposerId) < 16 || ageOf(s, targetId) < 16) add('marriage.reason.tooYoung', -100);
-  if (proposer.spouseIds.length || target.spouseIds.length) add('marriage.reason.married', -100);
+  const proposerWives = proposer.gender === 'M'
+    ? proposer.spouseIds.filter((id) => s.characters[id]?.gender === 'F').length
+    : proposer.spouseIds.length;
+  if (proposerWives >= 4 || target.spouseIds.length) add('marriage.reason.married', -100);
   if (proposer.gender === target.gender) add('marriage.reason.incompatible', -100);
   const atWar = (s.wars ?? []).some((w) =>
     (w.a === proposer.factionId && w.b === target.factionId) ||

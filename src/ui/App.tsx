@@ -474,6 +474,54 @@ export default function App() {
           setMuted((m) => { setAudioMuted(!m); return !m; });
         }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
+        {rulerCharacter && (() => {
+          const household = state.households?.[rulerCharacter.id] ??
+            { wifeIds: rulerCharacter.spouseIds, concubineIds: [], ummWaladIds: [] };
+          const nameOf = (id: string) => {
+            const c = state.characters[id];
+            return c ? (lang === 'ar' ? c.name.ar : c.name.en) : id;
+          };
+          const childrenOf = (motherId: string) => Object.values(state.characters)
+            .filter((c) => c.motherId === motherId).length;
+          return (<>
+            <h3>{t(lang, 'household.title')}</h3>
+            <p><strong>{t(lang, 'household.wives')} ({household.wifeIds.length} / 4)</strong></p>
+            {household.wifeIds.map((id) => (
+              <p key={id}>
+                <button onClick={() => setDossierId(id)}>{nameOf(id)}</button>
+                {' '}<span className="relBadge">{t(lang, 'household.wife')}</span>
+                {' '}{childrenOf(id)}
+                <button onClick={() => dispatch({ type: 'divorceWife', characterId: id })}>
+                  {t(lang, 'household.divorce')}</button>
+              </p>
+            ))}
+            <p><strong>{t(lang, 'household.concubines')} ({household.concubineIds.length})</strong></p>
+            {household.concubineIds.map((id) => (
+              <p key={id}>
+                <button onClick={() => setDossierId(id)}>{nameOf(id)}</button>
+                {' '}<span className="relBadge">{t(lang,
+                  household.ummWaladIds.includes(id)
+                    ? 'household.ummWalad' : 'household.concubine')}</span>
+                {' '}{childrenOf(id)}
+                {household.wifeIds.length < 4 && (
+                  <button onClick={() => dispatch({ type: 'manumitMarry', characterId: id })}>
+                    {t(lang, 'household.manumit')}</button>
+                )}
+                <button onClick={() => dispatch({ type: 'dismissConcubine', characterId: id })}>
+                  {t(lang, 'household.dismiss')}</button>
+              </p>
+            ))}
+            <p><strong>{t(lang, 'household.children')}</strong></p>
+            {Object.values(state.characters)
+              .filter((c) => c.alive && c.fatherId === rulerCharacter.id)
+              .map((child) => (
+                <p key={child.id}>
+                  {lang === 'ar' ? child.name.ar : child.name.en}
+                  {child.motherId ? ` · ${nameOf(child.motherId)}` : ''}
+                </p>
+              ))}
+          </>);
+        })()}
         <h3>{t(lang, 'wanderers.title')}</h3>
         {(state.wanderers ?? []).map((wanderer) => {
           const c = state.characters[wanderer.characterId];
@@ -1165,6 +1213,22 @@ export default function App() {
               <button className="eventChoice"
                 onClick={() => dispatch({ type: 'famineChoice', choice: 1 })}>
                 <span>{t(lang, 'famine.kharaj')}</span></button>
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingHousehold && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'household.dilemma')}</h2>
+            <p>{t(lang, `household.${state.pendingHousehold.kind}` as StringKey)}</p>
+            <div className="eventChoices">
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'householdChoice', choice: 0 })}>
+                <span>{t(lang, 'household.kind')}</span></button>
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'householdChoice', choice: 1 })}>
+                <span>{t(lang, 'household.ignore')}</span></button>
             </div>
           </div>
         </div>

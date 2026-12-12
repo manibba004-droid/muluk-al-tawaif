@@ -9,6 +9,7 @@ import { addTyranny, hasJustCause } from './tyranny';
 import { setRelationship } from './relationships';
 import { nextRandom } from './rng';
 import { ageOf } from './diplomacy';
+import { eligibleForOffice } from './household';
 
 export const governorOf = (s: GameState, provinceId: string): string | undefined =>
   s.governors?.[provinceId];
@@ -36,6 +37,7 @@ export function appointGovernor(
   if (!province || !character?.alive) return false;
   if (FACTION_BY_ID.get(province.owner)?.capital === provinceId) return false;
   if (character.factionId !== province.owner || ageOf(s, characterId) < 16) return false;
+  if (!eligibleForOffice(s, characterId)) return false;
   s.governors = s.governors ?? {};
   for (const [pid, gid] of Object.entries(s.governors)) {
     if (gid === characterId) delete s.governors[pid];
@@ -84,7 +86,7 @@ export function governorsTick(
     if (!governor && owner !== s.playerFaction) {
       const assigned = new Set(Object.values(s.governors));
       const candidate = Object.values(s.characters)
-        .filter((c) => c.alive && c.factionId === owner && c.role !== 'ruler' &&
+        .filter((c) => c.alive && c.factionId === owner && c.role !== 'ruler' && eligibleForOffice(s, c.id) &&
           ageOf(s, c.id) >= 16 && !assigned.has(c.id))
         .sort((a, b) => (b.statecraft + b.loyalty / 10) -
           (a.statecraft + a.loyalty / 10))[0];
