@@ -31,6 +31,7 @@ import { provincePopTick, seedProvincePop } from './provincePop';
 import { buildWork } from './agriculture';
 import { autumnHarvest, famineChoice, rollWeather } from './harvest';
 import { borrowLoan, computeMonthlyBudget, debaseDinars, loansTick, repayLoan } from './treasury';
+import { annexHolding, captureProvinceHoldings, holdingsIn, seedHoldings } from './holdings';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -128,6 +129,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   seedExtendedFamilies(state);
   seedProvincePop(state);
   seedWanderers(state);
+  seedHoldings(state);
   return state;
 }
 
@@ -629,6 +631,16 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       debaseDinars(s, s.playerFaction, (k, p) => log(s, k, p)); break;
     case 'famineChoice': famineChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
     case 'buildWork': buildWork(s, cmd.provinceId, cmd.work); break;
+    case 'annexHolding': {
+      const holding = s.holdings?.[cmd.holdingId];
+      if (holding && (holding.occupiedBy === s.playerFaction ||
+          s.provinces[holding.provinceId]?.owner === s.playerFaction ||
+          holdingsIn(s, holding.provinceId).some((h) => h.ownerId === s.playerFaction))) {
+        annexHolding(s, cmd.holdingId, s.playerFaction);
+        log(s, 'ev.holdingAnnexed', { a: cmd.holdingId });
+      }
+      break;
+    }
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -715,7 +727,7 @@ function offerSulh(s: GameState, army: Army): void {
     return;
   }
   const oldOwner = prov.owner;
-  prov.owner = army.faction;
+  prov.owner = army.faction; captureProvinceHoldings(s, prov.id, army.faction);
   prov.garrison = Math.max(150, Math.round(prov.garrison * 0.5));
   prov.unrest = 10;
   prov.sulhUntilTick = s.tick + 60;
@@ -764,7 +776,7 @@ function offerTaa(s: GameState, army: Army): void {
     log(s, 'ev.taaRefused', { a: army.faction, province: prov.id });
     return;
   }
-  prov.owner = army.faction;
+  prov.owner = army.faction; captureProvinceHoldings(s, prov.id, army.faction);
   prov.garrison = Math.max(200, Math.round(prov.garrison * 0.7));
   prov.unrest = 8;
   prov.sulhUntilTick = s.tick + 36;
@@ -931,7 +943,7 @@ function finalizeBattle(s: GameState, battle: (typeof s.activeBattles)[number]):
   if (attackerWon) {
     province.garrison = Math.round(province.garrison * 0.4);
     const previousOwner = province.owner;
-    province.owner = battle.attackerFaction;
+    province.owner = battle.attackerFaction; captureProvinceHoldings(s, province.id, battle.attackerFaction);
     recordCapture(s, battle.attackerFaction, previousOwner, battle.provinceId);
     province.unrest = clamp(province.unrest + 18, 0, 100);
     for (const id of battle.attackerArmyIds) {
@@ -1011,7 +1023,7 @@ function stepDayInPlace(s: GameState): void {
       (maxFood / targetDays) * (1 + mangonels * 0.22 + martialBonus) - breach);
     if (province.food <= 0 && province.owner !== army.faction) {
       const oldOwner = province.owner;
-      province.owner = army.faction;
+      province.owner = army.faction; captureProvinceHoldings(s, province.id, army.faction);
       province.garrison = Math.max(200, Math.round(army.strength * 0.15));
       province.food = 30;
       province.unrest = 55;
@@ -1220,7 +1232,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       army.strength -= Math.max(5, Math.round(prov.garrison * 0.01));
       if (prov.food <= 0 || prov.garrison <= 0) {
         const oldOwner = prov.owner;
-        prov.owner = army.faction;
+        prov.owner = army.faction; captureProvinceHoldings(s, prov.id, army.faction); captureProvinceHoldings(s, prov.id, army.faction);
         prov.garrison = Math.max(200, Math.round(army.strength * 0.15));
         prov.food = 30;
         prov.unrest = 60; // stormed: full plunder, high unrest
@@ -1663,6 +1675,15 @@ export function resolvePeace(
     }
     if (score >= 60 && s.factions[loser]?.alive) {
       agreeTribute(s, loser, enforcer);
+    }
+    if (score >= 35 && enforcer !== s.playerFaction) {
+      const targets = Object.values(s.holdings ?? {})
+        .filter((h) => h.ownerId === loser && h.type !== 'madina')
+        .sort((x, y) => x.id.localeCompare(y.id));
+      const count = score >= 75 ? 2 : 1;
+      for (const target of targets.slice(0, count)) {
+        annexHolding(s, target.id, enforcer);
+      }
     }
   }
   for (const army of s.armies) {

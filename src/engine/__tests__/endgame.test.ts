@@ -20,6 +20,9 @@ describe('v1 endgame + siege pacing', () => {
     for (const p of Object.values(s.provinces)) {
       if (p.owner === 'seville') p.owner = 'granada';
     }
+    for (const h of Object.values(s.holdings ?? {})) {
+      if (h.ownerId === 'seville') h.ownerId = 'granada';
+    }
     expect(evaluateEndgame(s)).toEqual({ kind: 'defeat', cause: 'noProvinces' });
   });
 

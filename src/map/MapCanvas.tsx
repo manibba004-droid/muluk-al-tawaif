@@ -435,6 +435,27 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         ctx.fillText(`${seed.fortification} · ${Math.round(garrison / 100) / 10}k`, x, y + 20);
       }
     }
+    // Holdings layer: split-province sub-territory + settlement markers.
+    for (const holding of Object.values(state.holdings ?? {})) {
+      const seedProv = ORGANIC.find((p) => p.id === holding.provinceId);
+      if (!seedProv) continue;
+      const [hx, hy] = toScreen(seedProv.lon + holding.dx, seedProv.lat + holding.dy);
+      const split = holding.ownerId !== state.provinces[holding.provinceId]?.owner;
+      if (split) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, Math.max(10, view.scale * 0.22), 0, Math.PI * 2);
+        ctx.fillStyle = FACTION_BY_ID.get(holding.ownerId)?.color ?? '#888';
+        ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(40,28,14,0.9)'; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      if (view.scale > 85 && holding.type !== 'madina') {
+        ctx.beginPath();
+        ctx.arc(hx, hy, holding.type === 'qarya' ? 2.4 : 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = holding.type === 'mina' ? '#2e5f6e' : '#3a2c18';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(248,240,218,0.9)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+    }
     // LOD labels: realm names (macro) cross-fading to province names.
     const { realm: realmAlpha, province: provinceAlpha } = lodAlphas(view.scale);
     ctx.textAlign = 'center';

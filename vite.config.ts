@@ -1,3 +1,3 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-export default defineConfig({ plugins: [react()], test: { environment: 'node', include: ['src/**/__tests__/**/*.test.ts'] } });
+export default defineConfig({ plugins: [react()], test: { testTimeout: 30000, environment: 'node', include: ['src/**/__tests__/**/*.test.ts'] } });

@@ -120,6 +120,15 @@ export interface GameState {
   debasement?: Record<string, { untilTick: number; level: number }>;
   debaseCooldowns?: Record<string, number>;
   pendingFamine?: { provinceId: string } | null;
+  holdings?: Record<string, HoldingState>;
+}
+
+export type HoldingType = 'madina' | 'hisn' | 'qarya' | 'mina';
+export interface HoldingState {
+  id: string; provinceId: string; type: HoldingType;
+  ownerId: string; occupiedBy: string | null;
+  garrison: number; fortification: number; weight: number;
+  dx: number; dy: number;
 }
 
 export type WeatherKind = 'bumper' | 'normal' | 'dry_spell' | 'drought';
@@ -235,5 +244,6 @@ export type Command =
   | { type: 'repayLoan' }
   | { type: 'debaseDinars' }
   | { type: 'famineChoice'; choice: 0 | 1 }
+  | { type: 'annexHolding'; holdingId: string }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };

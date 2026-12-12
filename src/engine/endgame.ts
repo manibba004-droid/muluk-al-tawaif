@@ -21,7 +21,11 @@ export function evaluateEndgame(
   s: GameState, freeplay = false,
 ): EndgameVerdict | null {
   const mine = provincesOf(s, s.playerFaction);
-  if (mine.length === 0) return { kind: 'defeat', cause: 'noProvinces' };
+  const myHoldings = Object.values(s.holdings ?? {})
+    .filter((h) => h.ownerId === s.playerFaction).length;
+  if (mine.length === 0 && myHoldings === 0) {
+    return { kind: 'defeat', cause: 'noProvinces' };
+  }
   const dynasty = s.dynasties[s.playerFaction];
   const livingDynasts = Object.values(s.characters).filter(
     (c) => c.alive && c.factionId === s.playerFaction &&

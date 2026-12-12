@@ -4,6 +4,7 @@ import { PROVINCE_BY_ID } from './data/provinces';
 import { remittanceEfficiency } from './governors';
 import { populationModifier } from './provincePop';
 import { produceOf } from './agriculture';
+import { holdingShare } from './holdings';
 
 export interface MonthlyBudget {
   kharaj: number; suq: number; customs: number; pariasReceived: number;
@@ -19,7 +20,8 @@ export const taxMultiplier = (s: GameState, factionId: string): number =>
 export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBudget {
   const faction = s.factions[factionId]!;
   const provinces = Object.values(s.provinces)
-    .filter((p) => p.owner === factionId).map((p) => p.id);
+    .filter((p) => p.owner === factionId ||
+      holdingShare(s, p.id, factionId) > 0).map((p) => p.id);
   const tax = taxMultiplier(s, factionId);
   const vizierBonus = Object.values(s.characters).some((c) =>
     c.alive && c.factionId === factionId && c.courtOffice === 'vizier') ? 1.05 : 1;
@@ -33,11 +35,12 @@ export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBu
     const unrestFactor = 1 - province.unrest / 200;
     const base = wealth * sulhFactor * unrestFactor *
       remittanceEfficiency(s, pid) * populationModifier(s, pid);
-    kharaj += base * (1 + irrigation * 0.25) * 1.55;
-    suq += base * (0.45 + funduq * 0.3);
+    const share = holdingShare(s, pid, factionId);
+    kharaj += base * (1 + irrigation * 0.25) * 1.55 * share;
+    suq += base * (0.45 + funduq * 0.3) * share;
     if (produceOf(pid) === 'maritime_trade') {
       const besieged = s.armies.some((a) => a.besieging === pid);
-      customs += wealth * 0.35 * (besieged ? 0.5 : 1);
+      customs += wealth * 0.35 * (besieged ? 0.5 : 1) * share;
     }
   }
   kharaj = kharaj * tax * vizierBonus;

@@ -10,6 +10,8 @@ import CharacterActionPanel from './CharacterActionPanel';
 import ActivitiesPanel from './ActivitiesPanel';
 import TreasuryDrawer from './TreasuryDrawer';
 import { produceOf, workCost, zoneOf } from '../engine/agriculture';
+import { HOLDING_BY_ID } from '../engine/data/holdings';
+import { WARSCORE_COST } from '../engine/holdings';
 import { remittanceEfficiency } from '../engine/governors';
 import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
@@ -364,6 +366,27 @@ export default function App() {
             <button onClick={() => dispatch({ type: 'prisonerAction', characterId: c.id, action: 'release' })}>{t(lang, 'prisoner.release')}</button>
           </p>) : null;
         })}
+        <h3>{t(lang, 'peace.holdings')}</h3>
+        {Object.values(state.holdings ?? {})
+          .filter((h) => h.ownerId !== state.playerFaction &&
+            (h.occupiedBy === state.playerFaction ||
+             state.provinces[h.provinceId]?.owner === state.playerFaction))
+          .slice(0, 12)
+          .map((holding) => {
+            const seed = HOLDING_BY_ID.get(holding.id);
+            return (
+              <p key={holding.id}>
+                <label>
+                  <input type="checkbox"
+                    onChange={() => dispatch({ type: 'annexHolding', holdingId: holding.id })} />
+                  {' '}{lang === 'ar' ? seed?.nameAr : seed?.nameEn}
+                  {' · '}{t(lang, `holding.${holding.type}` as StringKey)}
+                  {' · '}{provinceName(lang, holding.provinceId)}
+                  {' · '}{WARSCORE_COST[holding.type]}
+                </label>
+              </p>
+            );
+          })}
       </>);
       case 'court': return (<>
         {COURT_FACTIONS.map((court) => (
@@ -802,6 +825,27 @@ export default function App() {
                       })}
                     </span>
                   )}
+                </dd>
+                <dd className="settlements">
+                  <strong>{t(lang, 'holdings.title')}</strong>
+                  {Object.values(state.holdings ?? {})
+                    .filter((h) => h.provinceId === selSeed.id)
+                    .map((holding) => {
+                      const seed = HOLDING_BY_ID.get(holding.id);
+                      return (
+                        <p key={holding.id}>
+                          {lang === 'ar' ? seed?.nameAr : seed?.nameEn}
+                          {' · '}{t(lang, `holding.${holding.type}` as StringKey)}
+                          {' · '}{factionName(lang, holding.ownerId)}
+                          {holding.ownerId !== selState.owner && (
+                            <span className="relBadge">{t(lang, 'holding.foreign')}</span>
+                          )}
+                          {' · '}{holding.fortification}/10 · {holding.garrison}
+                          {' · '}{holding.occupiedBy
+                            ? t(lang, 'holding.occupied') : t(lang, 'holding.secure')}
+                        </p>
+                      );
+                    })}
                 </dd>
                 {selArmies.map((a) => (
                   <dd key={a.id}>
