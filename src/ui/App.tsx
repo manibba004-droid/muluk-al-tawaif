@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import MapCanvas from '../map/MapCanvas';
 import { MAP_MODES, type MapMode } from './MapModeBar';
 import HudLayout, { type DrawerId, type HudAlert, type HudResource } from './HudLayout';
+import { SaveLoadModal, AUTOSAVE_KEY } from './SaveLoadModal';
+import { exportSave } from '../engine/serialization';
 import { LIFESTYLES, MAJOR_DECISIONS } from '../engine/lifestyle';
 import { MAA_TYPES, MAA_COST } from '../engine/combat';
 import type { SchemeType } from '../engine/types';
@@ -41,6 +43,32 @@ export default function App() {
   const [mapMode, setMapMode] = useState<MapMode>('political');
   const [showScenario, setShowScenario] = useState(false);
   const [provinceOpen, setProvinceOpen] = useState(false);
+  const [showSaveLoad, setShowSaveLoad] = useState(false);
+  // Rolling autosave every 6 in-game months.
+  useEffect(() => {
+    if (state.tick > 0 && state.tick % 6 === 0) {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY,
+          exportSave(state, seed, new Date().toISOString()));
+      } catch { /* storage unavailable: autosave is best-effort */ }
+    }
+  }, [state, seed]);
+  // Ctrl+S opens Save/Load; Esc closes modals/drawers (pause menu).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setShowSaveLoad(true);
+      } else if (e.key === 'Escape') {
+        setShowSaveLoad(false);
+        setShowScenario(false);
+        setProvinceOpen(false);
+        setPlaying(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const found = MAP_MODES.find((m) => m.shortcut === e.key);
@@ -238,6 +266,7 @@ export default function App() {
       }
       case 'characters': return (<>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
+        <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
       </>);
       case 'decisions': return (<>
@@ -270,6 +299,7 @@ export default function App() {
         <span className="menuTitle">{t(lang, 'title')}</span>
         <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
+        <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
       </header>
 
       <main>
@@ -548,6 +578,18 @@ export default function App() {
           onAssign={(characterId, armyId) => dispatch({ type: 'assignCommander', characterId, armyId })}
           onAppoint={(characterId, office) => dispatch({ type: 'appointScholar', characterId, office })}
           onInvite={(characterId) => dispatch({ type: 'inviteScholar', characterId })} />
+      )}
+      {showSaveLoad && (
+        <SaveLoadModal lang={lang} state={state} seed={seed}
+          onClose={() => setShowSaveLoad(false)}
+          onLoad={(envelope) => {
+            setState(envelope.state);
+            setBookmarkId(envelope.bookmarkId);
+            setPlayer(envelope.state.playerFaction);
+            setSeed(envelope.seed);
+            setSelected(FACTION_BY_ID.get(envelope.state.playerFaction)?.capital ?? null);
+            setPlaying(false);
+          }} />
       )}
       {state.pendingMentalBreak && (
         <div className="eventOverlay" role="dialog" aria-modal="true">

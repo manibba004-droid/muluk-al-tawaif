@@ -53,6 +53,16 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
 
   const topology = useMemo(() => buildBorderTopology(ORGANIC), []);
   const [phase, setPhase] = useState(0);
+  const [, setResizeTick] = useState(0);
+  useEffect(() => {
+    const onResize = () => { viewRef.current = null; setResizeTick((n) => n + 1); };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => setPhase((n) => n + 1), 140);
     return () => clearInterval(timer);
