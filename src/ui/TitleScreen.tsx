@@ -97,22 +97,35 @@ export default function TitleScreen(props: Props) {
                   <button key={fid}
                     className={fid === faction ? 'rulerCard active' : 'rulerCard'}
                     onClick={() => { setFaction(fid); props.onPreview(bookmarkId, fid); }}>
-                    {fid === faction && preview.ruler && (
-                      <PortraitSvg character={preview.ruler}
-                        age={Math.max(0, preview.hijriYear - preview.ruler.birthYearHijri)}
-                        rank="ruler" size={64} />
-                    )}
+                    <span className="coaDot" style={{ background: def.color }} aria-hidden="true" />
                     <strong>{lang === 'ar' ? def.nameAr : def.nameEn}</strong>
-                    {fid === faction && (
-                      <small>
-                        {preview.provinces} {t(lang, 'provinces')} ·{' '}
-                        {t(lang, 'title.difficulty')}: {t(lang, difficulty as StringKey)}
-                        <br />{preview.traits.join(' · ')}
-                      </small>
-                    )}
                   </button>
                 );
               })}
+            </div>
+            <div className="rulerDossier">
+              {preview.ruler && (
+                <PortraitSvg character={preview.ruler}
+                  age={Math.max(0, preview.hijriYear - preview.ruler.birthYearHijri)}
+                  rank="ruler" size={72} />
+              )}
+              <div className="dossierText">
+                <strong>{preview.ruler
+                  ? (lang === 'ar' ? preview.ruler.name.ar : preview.ruler.name.en) : ''}</strong>
+                <span>{lang === 'ar'
+                  ? FACTION_BY_ID.get(faction)?.dynastyAr
+                  : FACTION_BY_ID.get(faction)?.dynastyEn}</span>
+                <span>
+                  {lang === 'ar'
+                    ? (preview.provinces === 1 ? 'مقاطعة واحدة'
+                      : preview.provinces === 2 ? 'مقاطعتان'
+                      : `${preview.provinces} مقاطعات`)
+                    : `${preview.provinces} ${t(lang, 'provinces')}`}
+                  {' · '}{t(lang, 'title.difficulty')}: {t(lang, difficulty as StringKey)}
+                </span>
+                <span>{preview.traits
+                  .map((trait) => t(lang, `trait.${trait}` as StringKey)).join(' · ')}</span>
+              </div>
             </div>
             <button className="seedToggle" onClick={() => setShowSeed((v) => !v)}>
               {t(lang, 'seed')}
@@ -126,10 +139,16 @@ export default function TitleScreen(props: Props) {
                 </button>
               </div>
             )}
-            <button className="primary beginReign"
-              onClick={() => props.onBegin(bookmarkId, faction, seed)}>
-              {t(lang, 'start')}
-            </button>
+            <div className="beginRow">
+              <button className="primary beginReign"
+                onClick={() => props.onBegin(bookmarkId, faction, seed)}>
+                {t(lang, 'start')}
+              </button>
+              {props.autosaveLabel && (
+                <button onClick={props.onContinue}>{t(lang, 'title.continue')}</button>
+              )}
+              <button onClick={props.onLoadSave}>{t(lang, 'title.loadSave')}</button>
+            </div>
           </>
         )}
       </div>

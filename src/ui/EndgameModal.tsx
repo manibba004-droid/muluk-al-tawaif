@@ -33,7 +33,8 @@ export default function EndgameModal({ lang, state, verdict, ...actions }: Props
               age={Math.max(0, hijriYear - ruler.birthYearHijri)}
               rank="ruler" size={72} />
             <span>{lang === 'ar' ? ruler.name.ar : ruler.name.en}
-              <br /><small>{state.dynasties[state.playerFaction]?.ruler.traits.join(' · ')}</small>
+              <br /><small>{state.dynasties[state.playerFaction]?.ruler.traits
+                .map((trait) => t(lang, `trait.${trait}` as StringKey)).join(' · ')}</small>
             </span>
           </div>
         )}

@@ -414,7 +414,7 @@ export default function App() {
 
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <header className="menuBar">
+      {!showTitle && (<header className="menuBar">
         <button className="menuBtn" aria-label={t(lang, 'newGame')}
           onClick={() => { playClick(); setShowScenario((v) => !v); }}><MedievalIcon name="menu" size={17} /></button>
         <span className="menuTitle">{t(lang, 'title')}</span>
@@ -426,7 +426,7 @@ export default function App() {
         <button aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => {
           setMuted((m) => { setAudioMuted(!m); return !m; });
         }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
-      </header>
+      </header>)}
 
       <main>
         <aside className={`panel scenarioDrawer ${showScenario ? 'open' : ''}`}>
@@ -613,7 +613,7 @@ export default function App() {
         <div className="mapStage">
           <MapCanvas state={state} lang={lang} selected={selected}
             onSelect={(id) => { setSelected(id); if (id) { playClick(); setProvinceOpen(true); } }} mode={mapMode} />
-          <HudLayout lang={lang}
+          {!showTitle && (<HudLayout lang={lang}
             ruler={rulerCharacter}
             rulerAge={rulerAge(playerDynasty.ruler, state.yearCE)}
             rulerRank={state.flags.includes('caliphate_proclaimed') || state.bookmarkId === '366ah' ? 'caliph' : 'ruler'}
@@ -627,7 +627,7 @@ export default function App() {
             onTogglePlay={() => setPlaying((p) => !p)}
             onStep={() => dispatch({ type: 'stepDay' })}
             onSpeed={setSpeed} onMapMode={setMapMode}
-            onOpenCharacters={() => setShowDirectory(true)} />
+            onOpenCharacters={() => setShowDirectory(true)} />)}
         </div>
 
         <aside className={`panel provinceDrawer ${provinceOpen ? 'open' : ''}`}>
