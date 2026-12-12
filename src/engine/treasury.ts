@@ -7,6 +7,7 @@ import { produceOf } from './agriculture';
 import { holdingShare } from './holdings';
 import { householdStipend } from './household';
 import { courtSalaries as positionSalaries, positionBonus } from './courtPositions';
+import { vassalTributeReceived, vassalRecord } from './vassalage';
 
 export interface MonthlyBudget {
   kharaj: number; suq: number; customs: number; pariasReceived: number;
@@ -73,8 +74,14 @@ export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBu
   const loanInterest = (s.loans ?? [])
     .filter((loan) => loan.factionId === factionId)
     .reduce((sum, loan) => sum + loan.principal * 0.007, 0);
-  const income = kharaj + suq + customs + pariasReceived;
-  const expenses = maaUpkeep + campaign + courtSalaries + pariasPaid + loanInterest;
+  const ownGross = kharaj + suq + customs;
+  const vassalTribute = vassalTributeReceived(s, factionId, (id) =>
+    Object.values(s.holdings ?? {}).filter((h) => h.ownerId === id).length * 6);
+  const liegeId = s.vassals?.[factionId]?.liegeId;
+  const tributePaid = liegeId
+    ? ownGross * vassalRecord(s, factionId).tributeRate : 0;
+  const income = ownGross + pariasReceived + vassalTribute;
+  const expenses = maaUpkeep + campaign + courtSalaries + pariasPaid + loanInterest + tributePaid;
   return {
     kharaj, suq, customs, pariasReceived, income,
     maaUpkeep, campaign, courtSalaries, pariasPaid, loanInterest, expenses,

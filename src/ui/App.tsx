@@ -15,6 +15,10 @@ import { COURT_POSITIONS, aptitude, aptitudeTier } from '../engine/courtPosition
 import { activeKnights, knightCap } from '../engine/commanders';
 import { skillOf } from '../engine/skills';
 import { eligibleForOffice } from '../engine/household';
+import {
+  directVassalCap, getAllSubVassals, getDirectVassals, realmAuthority,
+  vassalRecord, vassalStance,
+} from '../engine/vassalage';
 import { produceOf, workCost, zoneOf } from '../engine/agriculture';
 import { HOLDING_BY_ID } from '../engine/data/holdings';
 import { WARSCORE_COST } from '../engine/holdings';
@@ -323,6 +327,59 @@ export default function App() {
         </ul>
       );
       case 'realm': return (<>
+        <h3>{t(lang, 'vassals.title')}</h3>
+        <p>{t(lang, 'vassals.authority')}: {realmAuthority(state, state.playerFaction)}
+          {' · '}{t(lang, 'vassals.direct')}:{' '}
+          {getDirectVassals(state, state.playerFaction).length}
+          /{directVassalCap(state, state.playerFaction)}
+          {[1, 2, 3, 4].map((tier) => (
+            <button key={tier}
+              className={realmAuthority(state, state.playerFaction) === tier ? 'active' : ''}
+              onClick={() => dispatch({
+                type: 'setRealmAuthority', tier: tier as 1 | 2 | 3 | 4 })}>
+              {tier}</button>
+          ))}
+        </p>
+        {getAllSubVassals(state, state.playerFaction).map((vassalId) => {
+          const record = vassalRecord(state, vassalId);
+          const ruler = Object.values(state.characters).find(
+            (c) => c.alive && c.factionId === vassalId && c.role === 'ruler');
+          const depth = record.liegeId === state.playerFaction ? 0 : 1;
+          return (
+            <p key={vassalId} className="budgetRow"
+              style={{ marginInlineStart: depth * 24 }}>
+              <span>{ruler ? (lang === 'ar' ? ruler.name.ar : ruler.name.en) : vassalId}
+                {' · '}{t(lang, `rank.${record.rank}` as StringKey)}
+                {' · '}{t(lang, `stance.${vassalStance(state, vassalId)}` as StringKey)}</span>
+              <span>{t(lang, 'vassals.tribute')} {Math.round(record.tributeRate * 100)}%
+                {' · '}{t(lang, 'vassals.liberty')} {record.libertyDesire}
+                <button onClick={() => dispatch({
+                  type: 'modifyContract', vassalId, tributeRate: 0.1 })}>
+                  {t(lang, 'vassals.contract')} 10%</button>
+                <button onClick={() => dispatch({
+                  type: 'modifyContract', vassalId, tributeRate: 0.3 })}>
+                  30%</button>
+                {depth === 1 && (
+                  <button onClick={() => dispatch({ type: 'retractVassal', vassalId })}>
+                    {t(lang, 'vassals.retract')}</button>
+                )}
+              </span>
+            </p>
+          );
+        })}
+        <p>
+          <button onClick={() => {
+            const holding = Object.values(state.holdings ?? {}).find(
+              (h) => h.ownerId === state.playerFaction && h.type === 'hisn');
+            const candidate = Object.values(state.characters).find(
+              (c) => c.alive && c.factionId === state.playerFaction &&
+                c.gender === 'M' && c.role === 'commander' &&
+                eligibleForOffice(state, c.id));
+            if (holding && candidate) dispatch({
+              type: 'grantHolding', holdingId: holding.id,
+              characterId: candidate.id });
+          }}>{t(lang, 'vassals.grant')}</button>
+        </p>
         <TreasuryDrawer state={state} lang={lang} dispatch={dispatch}
           provinceName={provinceName} />
         <p>{factionName(lang, state.playerFaction)} — {myProvinces.length} {t(lang, 'provinces')}</p>

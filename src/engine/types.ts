@@ -132,6 +132,17 @@ export interface GameState {
   hospitality?: Record<string, 0 | 1 | 2>;
   recruitCooldowns?: Record<string, number>;
   knightFlags?: Record<string, 'force' | 'allow' | 'forbid'>;
+  vassals?: Record<string, VassalRecord>;
+  realmAuthority?: Record<string, 1 | 2 | 3 | 4>;
+}
+
+export interface VassalRecord {
+  liegeId: string | null;
+  rank: 1 | 2 | 3 | 4;
+  tributeRate: 0.1 | 0.2 | 0.3;
+  levyRate: 0.1 | 0.2 | 0.3;
+  rights: string[];
+  libertyDesire: number;
 }
 
 export interface PregnancyRecord {
@@ -282,5 +293,10 @@ export type Command =
   | { type: 'inviteLearned' }
   | { type: 'assignCommander'; armyId: number; characterId: string }
   | { type: 'setKnightFlag'; characterId: string; flag: 'force' | 'allow' | 'forbid' }
+  | { type: 'grantHolding'; holdingId: string; characterId: string }
+  | { type: 'transferVassal'; vassalId: string; toLiegeId: string }
+  | { type: 'retractVassal'; vassalId: string }
+  | { type: 'setRealmAuthority'; tier: 1 | 2 | 3 | 4 }
+  | { type: 'modifyContract'; vassalId: string; tributeRate: 0.1 | 0.2 | 0.3 }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };

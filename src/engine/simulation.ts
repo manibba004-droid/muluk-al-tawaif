@@ -31,6 +31,9 @@ import { romance, seduce, visitChambers } from './fertility';
 import { nameNewborn, pregnancyDayTick } from './pregnancy';
 import { aiCourtTick, appointCourtPosition } from './courtPositions';
 import { assignCommander, recruitCandidates } from './commanders';
+import {
+  grantHolding, modifyContract, retractVassal, seedVassalRanks, transferVassal,
+} from './vassalage';
 import { appointGovernor, dismissGovernor, governorsTick } from './governors';
 import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
 import { provincePopTick, seedProvincePop } from './provincePop';
@@ -143,6 +146,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   expandCourts(state);
   seedCastellans(state);
   seedCkTraits(state);
+  seedVassalRanks(state);
   return state;
 }
 
@@ -712,6 +716,13 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     case 'assignCommander': assignCommander(s, cmd.armyId, cmd.characterId); break;
     case 'setKnightFlag':
       s.knightFlags ??= {}; s.knightFlags[cmd.characterId] = cmd.flag; break;
+    case 'grantHolding':
+      grantHolding(s, cmd.holdingId, cmd.characterId, (k, p) => log(s, k, p)); break;
+    case 'transferVassal': transferVassal(s, cmd.vassalId, cmd.toLiegeId); break;
+    case 'retractVassal': retractVassal(s, cmd.vassalId); break;
+    case 'modifyContract': modifyContract(s, cmd.vassalId, cmd.tributeRate); break;
+    case 'setRealmAuthority':
+      s.realmAuthority ??= {}; s.realmAuthority[s.playerFaction] = cmd.tier; break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
