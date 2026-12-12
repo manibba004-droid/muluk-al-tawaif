@@ -11,6 +11,10 @@ import ActivitiesPanel from './ActivitiesPanel';
 import TreasuryDrawer from './TreasuryDrawer';
 import CharacterFinderModal from './CharacterFinderModal';
 import BirthModal from './BirthModal';
+import { COURT_POSITIONS, aptitude, aptitudeTier } from '../engine/courtPositions';
+import { activeKnights, knightCap } from '../engine/commanders';
+import { skillOf } from '../engine/skills';
+import { eligibleForOffice } from '../engine/household';
 import { produceOf, workCost, zoneOf } from '../engine/agriculture';
 import { HOLDING_BY_ID } from '../engine/data/holdings';
 import { WARSCORE_COST } from '../engine/holdings';
@@ -325,6 +329,29 @@ export default function App() {
         <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
       </>);
       case 'military': return (<>
+        <h3>{t(lang, 'fursan.title')} ({activeKnights(state, state.playerFaction).length}
+          /{knightCap(state, state.playerFaction)})</h3>
+        {activeKnights(state, state.playerFaction).map((knight) => (
+          <p key={knight.id} className="budgetRow">
+            <button onClick={() => setDossierId(knight.id)}>
+              {lang === 'ar' ? knight.name.ar : knight.name.en}</button>
+            <span>{t(lang, 'skill.prowess')} {skillOf(state, knight.id, 'prowess')}
+              {(knight.ckTraits ?? []).filter((trait) =>
+                ['siege_engineer','mountain_warrior','cavalry_raider','organizer',
+                 'unyielding_defender','aggressive_attacker','desert_frontier',
+                 'inspiring_leader'].includes(trait)).map((trait) => (
+                <span key={trait} className="relBadge">
+                  {t(lang, `trait.${trait}` as StringKey)}</span>))}
+              {(['force', 'allow', 'forbid'] as const).map((flag) => (
+                <button key={flag}
+                  className={(state.knightFlags?.[knight.id] ?? 'allow') === flag ? 'active' : ''}
+                  onClick={() => dispatch({
+                    type: 'setKnightFlag', characterId: knight.id, flag })}>
+                  {t(lang, `fursan.${flag}` as StringKey)}</button>
+              ))}
+            </span>
+          </p>
+        ))}
         <p><strong>{t(lang, 'war.title')}</strong></p>
         {(state.wars ?? []).filter((w) => w.a === state.playerFaction || w.b === state.playerFaction)
           .map((w) => {
@@ -526,6 +553,45 @@ export default function App() {
               ))}
           </>);
         })()}
+        <h3>{t(lang, 'court.title')}</h3>
+        <p>
+          <button onClick={() => dispatch({ type: 'summonChampions' })}>
+            {t(lang, 'court.summon')}</button>
+          <button onClick={() => dispatch({ type: 'inviteLearned' })}>
+            {t(lang, 'court.invite')}</button>
+          {[0, 1, 2].map((tier) => (
+            <button key={tier}
+              className={(state.hospitality?.[state.playerFaction] ?? 0) === tier ? 'active' : ''}
+              onClick={() => dispatch({ type: 'setHospitality', tier: tier as 0 | 1 | 2 })}>
+              {t(lang, 'court.hospitality')} {tier}</button>
+          ))}
+        </p>
+        {COURT_POSITIONS.map((position) => {
+          const holderId = state.courtPositions?.[state.playerFaction]?.[position.id];
+          const holder = holderId ? state.characters[holderId] : undefined;
+          const best = Object.values(state.characters)
+            .filter((c) => c.alive && c.factionId === state.playerFaction &&
+              c.role !== 'ruler' && eligibleForOffice(state, c.id))
+            .sort((a, b) => aptitude(state, position.id, b.id) -
+              aptitude(state, position.id, a.id))[0];
+          return (
+            <p key={position.id} className="budgetRow">
+              <span>{t(lang, `court.${position.id}` as StringKey)}</span>
+              <span>
+                {holder ? `${lang === 'ar' ? holder.name.ar : holder.name.en} · ${aptitudeTier(aptitude(state, position.id, holder.id))} ${aptitude(state, position.id, holder.id)}`
+                  : t(lang, 'court.vacant')}
+                {' · '}{position.salary}/mo
+                {best && best.id !== holderId && (
+                  <button onClick={() => dispatch({
+                    type: 'appointCourtPosition', position: position.id,
+                    characterId: best.id })}>
+                    {t(lang, 'court.appoint')}: {lang === 'ar' ? best.name.ar : best.name.en}
+                    {' '}({aptitude(state, position.id, best.id)})</button>
+                )}
+              </span>
+            </p>
+          );
+        })}
         <h3>{t(lang, 'wanderers.title')}</h3>
         {(state.wanderers ?? []).map((wanderer) => {
           const c = state.characters[wanderer.characterId];

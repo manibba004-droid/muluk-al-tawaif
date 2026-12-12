@@ -6,6 +6,7 @@ import { populationModifier } from './provincePop';
 import { produceOf } from './agriculture';
 import { holdingShare } from './holdings';
 import { householdStipend } from './household';
+import { courtSalaries as positionSalaries, positionBonus } from './courtPositions';
 
 export interface MonthlyBudget {
   kharaj: number; suq: number; customs: number; pariasReceived: number;
@@ -41,11 +42,12 @@ export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBu
     suq += base * (0.45 + funduq * 0.3) * share;
     if (produceOf(pid) === 'maritime_trade') {
       const besieged = s.armies.some((a) => a.besieging === pid);
-      customs += wealth * 0.35 * (besieged ? 0.5 : 1) * share;
+      customs += wealth * 0.35 * (besieged ? 0.5 : 1) * share *
+        (1 + positionBonus(s, factionId, 'admiral') * 0.25);
     }
   }
   kharaj = kharaj * tax * vizierBonus;
-  suq = suq * tax * vizierBonus;
+  suq = suq * tax * vizierBonus * (1 + positionBonus(s, factionId, 'muhtasib') * 0.15);
   const pariasReceived = s.tributes
     .filter((t) => t.receiver === factionId && t.untilTick > s.tick)
     .reduce((sum, t) => sum + t.amount, 0);
@@ -66,7 +68,8 @@ export function computeMonthlyBudget(s: GameState, factionId: string): MonthlyBu
     .filter(([pid]) => provinces.includes(pid)).length;
   const courtSalaries = 4 + provinces.length * 3 + faction.prestige * 0.1 +
     Math.max(0, faction.treasury - 1500) * 0.025 +
-    officeholders * 1.5 + governors * 1 + householdStipend(s, factionId);
+    officeholders * 1.5 + governors * 1 + householdStipend(s, factionId) +
+    positionSalaries(s, factionId);
   const loanInterest = (s.loans ?? [])
     .filter((loan) => loan.factionId === factionId)
     .reduce((sum, loan) => sum + loan.principal * 0.007, 0);

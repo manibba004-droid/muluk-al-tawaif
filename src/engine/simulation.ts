@@ -29,6 +29,8 @@ import { castellansTick, parleyCastellan, seedCastellans } from './castellans';
 import { seedCkTraits } from './traits';
 import { romance, seduce, visitChambers } from './fertility';
 import { nameNewborn, pregnancyDayTick } from './pregnancy';
+import { aiCourtTick, appointCourtPosition } from './courtPositions';
+import { assignCommander, recruitCandidates } from './commanders';
 import { appointGovernor, dismissGovernor, governorsTick } from './governors';
 import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
 import { provincePopTick, seedProvincePop } from './provincePop';
@@ -699,6 +701,17 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       break;
     }
     case 'nameNewborn': nameNewborn(s, cmd.childId, cmd.name); break;
+    case 'appointCourtPosition':
+      appointCourtPosition(s, s.playerFaction, cmd.position, cmd.characterId); break;
+    case 'setHospitality':
+      s.hospitality ??= {}; s.hospitality[s.playerFaction] = cmd.tier; break;
+    case 'summonChampions':
+      recruitCandidates(s, 'champions', (k, p) => log(s, k, p)); break;
+    case 'inviteLearned':
+      recruitCandidates(s, 'learned', (k, p) => log(s, k, p)); break;
+    case 'assignCommander': assignCommander(s, cmd.armyId, cmd.characterId); break;
+    case 'setKnightFlag':
+      s.knightFlags ??= {}; s.knightFlags[cmd.characterId] = cmd.flag; break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -1126,6 +1139,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   loansTick(s, (key, params) => log(s, key, params));
   householdTick(s, (key, params) => log(s, key, params));
   castellansTick(s);
+  aiCourtTick(s);
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {

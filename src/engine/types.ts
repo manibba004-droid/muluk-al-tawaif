@@ -128,6 +128,10 @@ export interface GameState {
   lovers?: { a: string; b: string; soulmate: boolean }[];
   visitCooldowns?: Record<string, number>;
   pendingBirth?: { childId: string; motherId: string } | null;
+  courtPositions?: Record<string, Record<string, string>>;
+  hospitality?: Record<string, 0 | 1 | 2>;
+  recruitCooldowns?: Record<string, number>;
+  knightFlags?: Record<string, 'force' | 'allow' | 'forbid'>;
 }
 
 export interface PregnancyRecord {
@@ -272,5 +276,11 @@ export type Command =
   | { type: 'seduce'; targetId: string }
   | { type: 'romance'; targetId: string }
   | { type: 'nameNewborn'; childId: string; name: string }
+  | { type: 'appointCourtPosition'; position: string; characterId: string }
+  | { type: 'setHospitality'; tier: 0 | 1 | 2 }
+  | { type: 'summonChampions' }
+  | { type: 'inviteLearned' }
+  | { type: 'assignCommander'; armyId: number; characterId: string }
+  | { type: 'setKnightFlag'; characterId: string; flag: 'force' | 'allow' | 'forbid' }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };
