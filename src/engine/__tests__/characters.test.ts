@@ -15,11 +15,12 @@ const tick = (s: GameState): GameState => {
 };
 
 describe('characters: genealogy invariants across all bookmarks', () => {
-  it('20-30 historical characters per era, DAG parentage, parent age gap >= 13', () => {
+  it('dense historical roster per era (45-55 in 92 AH, 20-30 later), DAG parentage, parent age gap >= 13', () => {
     for (const b of BOOKMARKS) {
       const pack = CHARACTER_PACKS[b.id]!;
-      expect(pack.length, b.id).toBeGreaterThanOrEqual(20);
-      expect(pack.length, b.id).toBeLessThanOrEqual(30);
+      const [min, max] = b.id === '92ah' ? [45, 55] : [20, 30];
+      expect(pack.length, b.id).toBeGreaterThanOrEqual(min);
+      expect(pack.length, b.id).toBeLessThanOrEqual(max);
       const byId = new Map(pack.map((c) => [c.id, c]));
       expect(byId.size).toBe(pack.length);
       for (const c of pack) {
