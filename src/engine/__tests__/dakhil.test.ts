@@ -6,6 +6,13 @@ import { PROVINCE_SEEDS } from '../data/provinces';
 import { STRINGS } from '../../i18n/strings';
 import type { GameState } from '../types';
 
+/** Tick, auto-resolving any pending historical event with choice 0. */
+const tick = (s: GameState): GameState => {
+  const next = applyCommand(s, { type: 'tick' });
+  return next.pendingEvent ? applyCommand(next, { type: 'eventChoice', choiceIndex: 0 }) : next;
+};
+
+
 describe('138 AH bookmark setup', () => {
   it('bookmark order is chronological and only Andalusi factions are playable', () => {
     expect(BOOKMARKS.map((b) => b.id)).toEqual(['92ah', '138ah', 'fall-of-caliphate', 'eve-of-zallaqa']);
@@ -87,7 +94,7 @@ describe('138 AH mechanics determinism', () => {
       let s = createGame('138ah', 'umayyad', 'proclaim');
       const legBefore = s.dynasties['umayyad']!.ruler.legitimacy;
       s.provinces['cordoba']!.owner = 'umayyad';
-      s = applyCommand(s, { type: 'tick' });
+      s = tick(s);
       expect(s.dynasties['umayyad']!.ruler.legitimacy).toBeGreaterThan(legBefore);
       return s;
     };
@@ -103,7 +110,7 @@ describe('138 AH mechanics determinism', () => {
     s.factions['umayyad']!.court.saqaliba = 40;
     s.provinces['cordoba']!.owner = 'umayyad';
     const jaenBefore = s.provinces['jaen']!.owner;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.emirate?.proclaimed).toBe(true);
     expect(s.provinces['jaen']!.owner).toBe(jaenBefore);
   });
@@ -111,7 +118,7 @@ describe('138 AH mechanics determinism', () => {
     const run = (): GameState => {
       let s = createGame('138ah', 'umayyad', 'revolt');
       s.provinces['cordoba']!.owner = 'umayyad';
-      for (let i = 0; i < 10; i++) s = applyCommand(s, { type: 'tick' });
+      for (let i = 0; i < 10; i++) s = tick(s);
       return s;
     };
     const a = run(), b = run();
@@ -122,7 +129,7 @@ describe('138 AH mechanics determinism', () => {
     expect(a.dynasties['abbasidrebels']!.ruler.nameEn).toContain('Al-Ala ibn Mughith');
     // No revolt before proclamation:
     let early = createGame('138ah', 'umayyad', 'revolt2');
-    for (let i = 0; i < 12; i++) early = applyCommand(early, { type: 'tick' });
+    for (let i = 0; i < 12; i++) early = tick(early);
     expect(early.emirate?.revoltSpawned).toBe(false);
   });
 });

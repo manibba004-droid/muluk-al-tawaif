@@ -1,4 +1,5 @@
 import type { DynastyState, Marriage } from './dynasty';
+import type { ActiveEvent } from './events';
 
 export type CourtFactionId = 'nobles' | 'berbers' | 'saqaliba' | 'ulema';
 export const COURT_FACTIONS: CourtFactionId[] = ['nobles', 'berbers', 'saqaliba', 'ulema'];
@@ -33,6 +34,7 @@ export interface GameState {
   dynasties: Record<string, DynastyState>; marriages: Marriage[];
   musa: { arrived: boolean; rivalry: number } | null; // 92 AH command rivalry
   emirate: { proclaimed: boolean; proclaimedTick: number; revoltSpawned: boolean } | null; // 138 AH
+  flags: string[]; triggeredEventIds: string[]; pendingEvent: ActiveEvent | null;
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -48,4 +50,5 @@ export type Command =
   | { type: 'callAlmoravids'; faction: string }
   | { type: 'royalMarriage'; from: string; to: string }
   | { type: 'offerSulh'; armyId: number }
-  | { type: 'recruitGuard'; faction: string };
+  | { type: 'recruitGuard'; faction: string }
+  | { type: 'eventChoice'; choiceIndex: number };

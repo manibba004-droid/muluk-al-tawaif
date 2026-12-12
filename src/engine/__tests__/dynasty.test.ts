@@ -8,6 +8,13 @@ import { BOOKMARKS, FACTIONS } from '../data/factions';
 import { STRINGS } from '../../i18n/strings';
 import type { Command, GameState } from '../types';
 
+/** Tick, auto-resolving any pending historical event with choice 0. */
+const tick = (s: GameState): GameState => {
+  const next = applyCommand(s, { type: 'tick' });
+  return next.pendingEvent ? applyCommand(next, { type: 'eventChoice', choiceIndex: 0 }) : next;
+};
+
+
 const ruler = (traits: Ruler['traits'], legitimacy = 60): Ruler => ({
   id: 'test', dynastyId: 'Testids', dynastyNameAr: 'الاختبارية', nameEn: 'Test', nameAr: 'اختبار',
   titleEn: 'Emir', titleAr: 'أمير',
@@ -118,7 +125,7 @@ describe('dynasties: succession crises', () => {
     for (const c of ['nobles', 'berbers', 'saqaliba', 'ulema'] as const) s.factions['seville']!.court[c] = 5;
     let usurped = false;
     for (let i = 0; i < 120 && !usurped; i++) {
-      s = applyCommand(s, { type: 'tick' });
+      s = tick(s);
       usurped = s.log.some((e) => e.key === 'ev.usurpation' && e.params.a === 'seville');
       // keep the court hostile so the crisis persists until it breaks
       for (const c of ['nobles', 'berbers', 'saqaliba', 'ulema'] as const) s.factions['seville']!.court[c] = 5;
@@ -146,7 +153,7 @@ describe('dynasties: royal marriage & determinism', () => {
       { type: 'royalMarriage', from: 'seville', to: 'granada' },
       ...Array.from({ length: 36 }, () => ({ type: 'tick' }) as Command),
     ];
-    const run = (): GameState => script.reduce(applyCommand, createGame('eve-of-zallaqa', 'seville', 'dynasty-seed'));
+    const run = (): GameState => script.reduce((st, cmd) => cmd.type === 'tick' ? tick(st) : applyCommand(st, cmd), createGame('eve-of-zallaqa', 'seville', 'dynasty-seed'));
     expect(stateHash(run())).toBe(stateHash(run()));
   });
 });

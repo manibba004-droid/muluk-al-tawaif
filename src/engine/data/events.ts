@@ -1,0 +1,104 @@
+import type { EventChoice, EventEffect, HistoricalEvent } from '../events';
+
+/** 12 bilingual branching historical events, 3 per bookmark. Labels live in i18n. */
+const ev = (
+  id: string, bookmarkIds: string[],
+  triggers: HistoricalEvent['triggers'],
+  choices: EventEffect[][],
+): HistoricalEvent => ({
+  id, bookmarkIds, isUnique: true,
+  titleKey: `event.${id}.title`, descKey: `event.${id}.desc`, triggers,
+  choices: choices.map((effects, i): EventChoice => ({
+    labelKey: `event.${id}.choice${i}`,
+    tooltipKey: `event.${id}.choice${i}.tip`,
+    effects,
+  })),
+});
+
+export const HISTORICAL_EVENTS: HistoricalEvent[] = [
+  // ---- 92 AH ----
+  ev('92_council_of_the_strait', ['92ah'], { hijriYearMin: 92, factionIds: ['tariq'] }, [
+    [{ type: 'courtLoyaltyDelta', court: 'berbers', amount: 12 }, { type: 'goldDelta', amount: -40 }],
+    [{ type: 'goldDelta', amount: 30 }, { type: 'courtLoyaltyDelta', court: 'berbers', amount: -10 },
+     { type: 'courtLoyaltyDelta', court: 'saqaliba', amount: 6 }],
+  ]),
+  ev('92_pact_of_tudmir', ['92ah'],
+    { hijriYearMin: 93, factionIds: ['tariq'], controlsProvinces: ['murcia'] }, [
+    [{ type: 'setFlag', flag: 'tudmir_charter' }, { type: 'legitimacyDelta', amount: 8 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: 10 }, { type: 'goldDelta', amount: -20 }],
+    [{ type: 'goldDelta', amount: 80 }, { type: 'legitimacyDelta', amount: -8 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: -12 }],
+  ]),
+  ev('92_meeting_at_talavera', ['92ah'],
+    { hijriYearMin: 93, factionIds: ['tariq'], requiredFlags: [] }, [
+    [{ type: 'courtLoyaltyDelta', court: 'ulema', amount: 12 }, { type: 'prestigeDelta', amount: -6 },
+     { type: 'relationDelta', faction: 'ifriqiya', amount: 60 }],
+    [{ type: 'prestigeDelta', amount: 10 }, { type: 'courtLoyaltyDelta', court: 'ulema', amount: -14 },
+     { type: 'courtLoyaltyDelta', court: 'berbers', amount: 8 }],
+  ]),
+  // ---- 138 AH ----
+  ev('138_pact_with_yamanites', ['138ah'], { hijriYearMin: 138, factionIds: ['umayyad'] }, [
+    [{ type: 'courtLoyaltyDelta', court: 'ulema', amount: 14 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: -10 }, { type: 'goldDelta', amount: -30 }],
+    [{ type: 'courtLoyaltyDelta', court: 'nobles', amount: 10 },
+     { type: 'courtLoyaltyDelta', court: 'ulema', amount: -12 }],
+    [{ type: 'goldDelta', amount: -60 }, { type: 'courtLoyaltyDelta', court: 'ulema', amount: 6 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: 6 }],
+  ]),
+  ev('138_eve_of_al_musara', ['138ah'],
+    { hijriYearMin: 138, factionIds: ['umayyad'], lostProvinces: ['cordoba'] }, [
+    [{ type: 'spawnArmy', faction: 'umayyad', province: 'malaga', strength: 1500 },
+     { type: 'goldDelta', amount: -80 }, { type: 'courtLoyaltyDelta', court: 'saqaliba', amount: 8 }],
+    [{ type: 'legitimacyDelta', amount: 10 }, { type: 'courtLoyaltyDelta', court: 'berbers', amount: 10 }],
+  ]),
+  ev('138_friday_khutba_dilemma', ['138ah'],
+    { hijriYearMin: 139, factionIds: ['umayyad'], controlsProvinces: ['cordoba'] }, [
+    [{ type: 'setFlag', flag: 'khutba_dropped' }, { type: 'legitimacyDelta', amount: 12 },
+     { type: 'courtLoyaltyDelta', court: 'saqaliba', amount: 10 }],
+    [{ type: 'courtLoyaltyDelta', court: 'ulema', amount: 8 }, { type: 'legitimacyDelta', amount: -6 },
+     { type: 'relationDelta', faction: 'abbasidrebels', amount: 36 }],
+  ]),
+  // ---- 422 AH ----
+  ev('422_abolition_of_caliphate', ['fall-of-caliphate'], { hijriYearMin: 422 }, [
+    [{ type: 'legitimacyDelta', amount: 10 }, { type: 'courtLoyaltyDelta', court: 'nobles', amount: 8 },
+     { type: 'prestigeDelta', amount: -5 }],
+    [{ type: 'prestigeDelta', amount: 10 }, { type: 'goldDelta', amount: -50 },
+     { type: 'courtLoyaltyDelta', court: 'ulema', amount: -8 }],
+  ]),
+  ev('422_court_of_poets', ['fall-of-caliphate'], { hijriYearMin: 423, goldMin: 200 }, [
+    [{ type: 'goldDelta', amount: -70 }, { type: 'prestigeDelta', amount: 12 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: 8 }],
+    [{ type: 'goldDelta', amount: 40 }, { type: 'prestigeDelta', amount: -6 },
+     { type: 'courtLoyaltyDelta', court: 'berbers', amount: 6 }],
+  ]),
+  ev('422_ulema_fatwa_parias', ['fall-of-caliphate'], { hijriYearMin: 422, tributeBurdenMin: 15 }, [
+    [{ type: 'modifyTribute', amount: -15 }, { type: 'legitimacyDelta', amount: 8 },
+     { type: 'courtLoyaltyDelta', court: 'ulema', amount: 12 }],
+    [{ type: 'goldDelta', amount: -60 }, { type: 'courtLoyaltyDelta', court: 'ulema', amount: 10 }],
+    [{ type: 'goldDelta', amount: 90 }, { type: 'courtLoyaltyDelta', court: 'nobles', amount: -10 },
+     { type: 'courtLoyaltyDelta', court: 'ulema', amount: -6 }],
+  ]),
+  // ---- 479 AH ----
+  ev('479_shockwave_toledo_fall', ['eve-of-zallaqa'], { hijriYearMin: 479 }, [
+    [{ type: 'relationDelta', faction: 'granada', amount: 60 },
+     { type: 'relationDelta', faction: 'badajoz', amount: 60 }, { type: 'prestigeDelta', amount: 6 }],
+    [{ type: 'goldDelta', amount: -60 }, { type: 'relationDelta', faction: 'castile', amount: 36 },
+     { type: 'legitimacyDelta', amount: -8 }],
+  ]),
+  ev('479_embassy_to_marrakesh', ['eve-of-zallaqa'], { hijriYearMin: 479, factionIds: ['seville'] }, [
+    [{ type: 'setFlag', flag: 'almoravid_invited' },
+     { type: 'spawnArmy', faction: 'almoravids', province: 'algeciras', strength: 6500 },
+     { type: 'relationDelta', faction: 'almoravids', amount: 60 },
+     { type: 'courtLoyaltyDelta', court: 'ulema', amount: 10 }],
+    [{ type: 'goldDelta', amount: -150 },
+     { type: 'spawnArmy', faction: 'seville', province: 'seville', strength: 2500 },
+     { type: 'legitimacyDelta', amount: 6 }],
+  ]),
+  ev('479_almoravid_ultimatum', ['eve-of-zallaqa'],
+    { hijriYearMin: 480, requiredFlags: ['almoravid_invited'], legitimacyMax: 55 }, [
+    [{ type: 'goldDelta', amount: -100 }, { type: 'legitimacyDelta', amount: -10 },
+     { type: 'relationDelta', faction: 'almoravids', amount: 48 }],
+    [{ type: 'triggerSuccessionCrisis' }, { type: 'prestigeDelta', amount: 8 },
+     { type: 'courtLoyaltyDelta', court: 'nobles', amount: 10 }],
+  ]),
+];

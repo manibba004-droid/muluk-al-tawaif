@@ -17,7 +17,7 @@ export const ALL_TRAITS: RulerTrait[] = [
 
 /** Tabular Islamic year for a CE year (approximation used for ruler ages). */
 export function hijriYearFromCE(yearCE: number): number {
-  return Math.floor((yearCE - 622) * 33 / 32);
+  return Math.round((yearCE - 622) * 33 / 32);
 }
 
 export interface Heir {

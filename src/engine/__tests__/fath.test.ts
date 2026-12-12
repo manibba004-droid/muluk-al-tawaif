@@ -6,6 +6,13 @@ import { PROVINCE_SEEDS } from '../data/provinces';
 import { STRINGS } from '../../i18n/strings';
 import type { Command, GameState } from '../types';
 
+/** Tick, auto-resolving any pending historical event with choice 0. */
+const tick = (s: GameState): GameState => {
+  const next = applyCommand(s, { type: 'tick' });
+  return next.pendingEvent ? applyCommand(next, { type: 'eventChoice', choiceIndex: 0 }) : next;
+};
+
+
 describe('92 AH bookmark setup', () => {
   it('only the Tariq expedition is playable; Visigoths, holdouts and Ifriqiya are AI-only', () => {
     const b = BOOKMARKS.find((x) => x.id === '92ah')!;
@@ -92,13 +99,13 @@ describe('92 AH mechanics determinism', () => {
     const goldBefore = s.factions['tariq']!.treasury;
     s = applyCommand(s, { type: 'moveArmy', armyId: army.id, target: 'cadiz' });
     s.provinces['cadiz']!.food = 1;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.provinces['cadiz']!.owner).toBe('tariq');
     expect(s.provinces['cadiz']!.unrest).toBeGreaterThanOrEqual(59);
     expect(s.factions['tariq']!.treasury).toBeGreaterThan(goldBefore);
   });
   it("Musa arrives deterministically at 93 AH (tick 12) with rivalry; identical hashes", () => {
-    const run = (): GameState => script().reduce(applyCommand, createGame('92ah', 'tariq', 'musa-seed'));
+    const run = (): GameState => script().reduce((st, cmd) => cmd.type === 'tick' ? tick(st) : applyCommand(st, cmd), createGame('92ah', 'tariq', 'musa-seed'));
     const a = run(), b = run();
     expect(stateHash(a)).toBe(stateHash(b));
     expect(a.musa?.arrived).toBe(true);
@@ -106,16 +113,16 @@ describe('92 AH mechanics determinism', () => {
     expect(a.log.some((e) => e.key === 'ev.musaArrived')).toBe(true);
     // Not before the milestone:
     let early = createGame('92ah', 'tariq', 'musa-seed');
-    for (let i = 0; i < 11; i++) early = applyCommand(early, { type: 'tick' });
+    for (let i = 0; i < 11; i++) early = tick(early);
     expect(early.musa?.arrived).toBe(false);
-    early = applyCommand(early, { type: 'tick' });
+    early = tick(early);
     expect(early.musa?.arrived).toBe(true);
     expect(early.musa!.rivalry).toBeGreaterThan(0);
   });
   it('Musa also arrives early when Córdoba is threatened', () => {
     let s = createGame('92ah', 'tariq', 'musa-early');
     s.provinces['cordoba']!.owner = 'tariq';
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.musa?.arrived).toBe(true);
   });
 });

@@ -8,6 +8,8 @@ import {
   MARRIAGE_LEGITIMACY_BOOST, MARRIAGE_MONTHS,
 } from './dynasty';
 import { startingDynasties } from './data/rulers';
+import { applyEventEffects, nextEligibleEvent } from './events';
+import { HISTORICAL_EVENTS } from './data/events';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -34,7 +36,8 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
-    mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
+    mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null,
+    flags: [], triggeredEventIds: [], pendingEvent: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -256,6 +259,21 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     }
     case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
     case 'royalMarriage': royalMarriage(s, cmd.from, cmd.to); break;
+    case 'eventChoice': {
+      const pending = s.pendingEvent;
+      if (pending) {
+        const ev = HISTORICAL_EVENTS.find((e) => e.id === pending.eventId);
+        const choice = ev?.choices[cmd.choiceIndex];
+        if (ev && choice) {
+          applyEventEffects(s, choice.effects, {
+            addTruce: (a, b, months) => addTruce(s, a, b, months),
+          });
+          log(s, 'ev.eventResolved', { event: ev.titleKey, choice: choice.labelKey });
+          s.pendingEvent = null;
+        }
+      }
+      break;
+    }
     case 'recruitGuard': {
       const f = s.factions[cmd.faction]!;
       if (f.alive && f.guard < 3 && f.treasury >= 150) {
@@ -372,6 +390,7 @@ function callAlmoravids(s: GameState, faction: string): void {
 
 /* ---------------- monthly tick ---------------- */
 function tickInPlace(s: GameState): void {
+  if (s.pendingEvent) return; // simulation paused until the player chooses
   s.tick += 1;
   s.monthCE += 1;
   if (s.monthCE > 12) { s.monthCE = 1; s.yearCE += 1; }
@@ -587,6 +606,15 @@ function tickInPlace(s: GameState): void {
   }
 
   runAI(s);
+
+  // Declarative historical events: deterministic lexicographical evaluation.
+  if (!s.pendingEvent) {
+    const ev = nextEligibleEvent(s, HISTORICAL_EVENTS);
+    if (ev) {
+      s.pendingEvent = { eventId: ev.id, faction: s.playerFaction, triggeredTick: s.tick };
+      if (ev.isUnique) s.triggeredEventIds.push(ev.id);
+    }
+  }
 
   // Almoravid annexation risk grows after the relief.
   if (s.almoravid && s.tick - s.almoravid.calledTick > 14) {

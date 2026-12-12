@@ -9,6 +9,8 @@ import {
 } from '../engine/simulation';
 import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
 import { activeMarriage, factionMarried, rulerAge } from '../engine/dynasty';
+import { HISTORICAL_EVENTS } from '../engine/data/events';
+import { EventModal } from './EventModal';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 
 const factionName = (lang: Lang, id: string) => {
@@ -37,10 +39,10 @@ export default function App() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || state.pendingEvent) return;
     const id = window.setInterval(() => dispatch({ type: 'tick' }), speed);
     return () => window.clearInterval(id);
-  }, [playing, speed]);
+  }, [playing, speed, state.pendingEvent]);
 
   const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
   const stateBookmark = BOOKMARKS.find((b) => b.id === state.bookmarkId) ?? BOOKMARKS[0]!;
@@ -79,6 +81,8 @@ export default function App() {
     if (typeof params.b === 'string') resolved.b = factionName(lang, params.b);
     if (typeof params.province === 'string') resolved.province = provinceName(lang, params.province);
     if (typeof params.faction === 'string') resolved.faction = courtLabel(params.faction);
+    if (typeof params.event === 'string') resolved.event = t(lang, params.event as StringKey);
+    if (typeof params.choice === 'string') resolved.choice = t(lang, params.choice as StringKey);
     if (typeof params.rulerEn === 'string') resolved.ruler = lang === 'ar' ? String(params.rulerAr ?? params.rulerEn) : params.rulerEn;
     return t(lang, key as StringKey, resolved);
   };
@@ -337,6 +341,14 @@ export default function App() {
           </section>
         </aside>
       </main>
+      {state.pendingEvent && (() => {
+        const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
+        return ev ? (
+          <EventModal event={ev} lang={lang} courtLabel={courtLabel}
+            dateLabel={`${monthsAH[hijri.month - 1]} ${hijri.year} ${lang === 'ar' ? 'هـ' : 'AH'} · ${monthsCE[state.monthCE - 1]} ${state.yearCE} ${lang === 'ar' ? 'م' : 'CE'}`}
+            onChoice={(choiceIndex) => dispatch({ type: 'eventChoice', choiceIndex })} />
+        ) : null;
+      })()}
     </div>
   );
 }

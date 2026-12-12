@@ -6,6 +6,13 @@ import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../data/factions';
 import { STRINGS } from '../../i18n/strings';
 import type { Command, GameState } from '../types';
 
+/** Tick, auto-resolving any pending historical event with choice 0. */
+const tick = (s: GameState): GameState => {
+  const next = applyCommand(s, { type: 'tick' });
+  return next.pendingEvent ? applyCommand(next, { type: 'eventChoice', choiceIndex: 0 }) : next;
+};
+
+
 const run = (seed: string, commands: Command[]): GameState => {
   let s = createGame('fall-of-caliphate', 'seville', seed);
   for (const c of commands) s = applyCommand(s, c);
@@ -100,7 +107,7 @@ describe('C. supply lines & attrition', () => {
     expect(moved.besieging).toBe(target.to);
     if (target.kind === 'mountain_pass') expect(moved.strength).toBeLessThan(before);
     s.provinces[target.to]!.food = 1;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.provinces[target.to]!.owner).toBe('granada');
   });
 });
@@ -112,12 +119,12 @@ describe('D. parias, mercenaries, court crises', () => {
     expect(s.tributes.filter(t=>t.payer==='seville')).toHaveLength(1);
     expect(s.truces.some((t) => [t.a, t.b].includes('castile'))).toBe(true);
     const goldBefore = s.factions['seville']!.treasury;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.factions['seville']!.treasury).not.toBe(goldBefore);
     s.factions['seville']!.treasury = 0;
     // Force bankruptcy: zero income by stripping provinces is overkill; set amount huge.
     s.tributes.find(t=>t.payer==='seville')!.amount = 99999;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.tributes.filter(t=>t.payer==='seville')).toHaveLength(0);
     expect(s.log.some((e) => e.key === 'ev.tributeBankrupt')).toBe(true);
   });
@@ -126,8 +133,8 @@ describe('D. parias, mercenaries, court crises', () => {
     s = applyCommand(s, { type: 'hireMercenaries', faction: 'seville' });
     expect(s.mercenaries.filter(m=>m.employer==='seville')).toHaveLength(1);
     s.factions['seville']!.treasury = -10000; // cannot meet wages even after income
-    s = applyCommand(s, { type: 'tick' });
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
+    s = tick(s);
     expect(s.mercenaries.filter(m=>m.employer==='seville')).toHaveLength(0);
     expect(s.log.some((e) => e.key === 'ev.mercDefected')).toBe(true);
   });
@@ -136,7 +143,7 @@ describe('D. parias, mercenaries, court crises', () => {
     s.factions['seville']!.court.saqaliba = 5;
     s.factions['seville']!.court.berbers = 5;
     const prestige = s.factions['seville']!.prestige;
-    s = applyCommand(s, { type: 'tick' });
+    s = tick(s);
     expect(s.log.some((e) => e.key === 'ev.coup')).toBe(true);
     expect(s.log.some((e) => e.key === 'ev.garrisonDefect')).toBe(true);
     expect(s.factions['seville']!.prestige).toBeLessThan(prestige);
@@ -146,7 +153,7 @@ describe('D. parias, mercenaries, court crises', () => {
     s = applyCommand(s, { type: 'callAlmoravids', faction: 'seville' });
     expect(s.almoravid?.calledBy).toBe('seville');
     expect(s.armies.some((a) => a.faction === 'almoravids' && a.province === 'algeciras' && a.strength >= 6000)).toBe(true);
-    for (let i = 0; i < 20; i++) s = applyCommand(s, { type: 'tick' });
+    for (let i = 0; i < 20; i++) s = tick(s);
     // Either annexation happened or risk is visibly accumulating.
     expect(s.almoravid === null || s.almoravid.annexRisk > 0).toBe(true);
   });
@@ -189,7 +196,7 @@ describe('F. only Andalusi Muslim polities are playable', () => {
     // Christian kingdoms still exist on the map and act through the AI.
     let s = createGame('fall-of-caliphate', 'seville', 'ai-only');
     expect(Object.values(s.provinces).some((p) => p.owner === 'castile')).toBe(true);
-    for (let i = 0; i < 12; i++) s = applyCommand(s, { type: 'tick' });
+    for (let i = 0; i < 12; i++) s = tick(s);
     expect(s.factions['castile']!.alive).toBe(true);
   });
   it('initializing a game with a non-playable faction is rejected', () => {
