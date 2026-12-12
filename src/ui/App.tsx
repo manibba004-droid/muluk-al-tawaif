@@ -5,7 +5,7 @@ import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
 import {
   applyCommand, createGame, hijriDate, pariasAmount, provincesOf, stateHash,
-  hasTruce, inLeague, tributeBetween, isSupplied, caliphateEligible,
+  hasTruce, inLeague, tributeBetween, isSupplied, caliphateEligible, saifaAvailable,
 } from '../engine/simulation';
 import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
 import { activeMarriage, factionMarried, rulerAge } from '../engine/dynasty';
@@ -196,6 +196,13 @@ export default function App() {
                     <div className="bar"><div style={{ width: `${ruler.legitimacy}%` }} className={ruler.legitimacy < 25 ? 'danger' : ''} /></div>
                     <b>{Math.round(ruler.legitimacy)}</b>
                   </div>
+                  {state.bookmarkId === '366ah' && state.playerFaction === 'caliphate366' && (
+                    <div className="courtRow">
+                      <span>{t(lang, 'regencyControl')}</span>
+                      <div className="bar"><div style={{ width: `${state.regencyControl}%` }} className={state.regencyControl < 30 ? 'danger' : ''} /></div>
+                      <b>{Math.round(state.regencyControl)}</b>
+                    </div>
+                  )}
                   <p className="desc">
                     {t(lang, 'heir')}: {dynasty.heir
                       ? `${lang === 'ar' ? dynasty.heir.nameAr : dynasty.heir.nameEn} · ${t(lang, 'age', { age: state.yearCE - dynasty.heir.birthYear })}`
@@ -324,6 +331,12 @@ export default function App() {
                 </dd>
               </dl>
             ) : <p className="desc">{t(lang, 'selectProvince')}</p>}
+            {selected && selState && saifaAvailable(state) &&
+              FACTION_BY_ID.get(selState.owner)?.polityGroup === 'christian_kingdom' && (
+              <button className="primary" onClick={() => dispatch({ type: 'launchSaifa', target: selected })}>
+                {t(lang, 'launchSaifa')}
+              </button>
+            )}
             {marchable && selected && (
               <button className="primary" onClick={() => dispatch({ type: 'moveArmy', armyId: marchable.id, target: selected })}>
                 {t(lang, 'moveArmyHere')} ({marchable.strength})

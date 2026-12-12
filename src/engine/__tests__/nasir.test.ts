@@ -14,7 +14,7 @@ describe('300 AH Al-Nasir bookmark', () => {
   it('positioned between 138ah and 422ah; strict playability; no orphaned provinces', () => {
     const ids = BOOKMARKS.map((b) => b.id);
     expect(ids.indexOf('300ah')).toBe(ids.indexOf('138ah') + 1);
-    expect(ids.indexOf('300ah')).toBe(ids.indexOf('fall-of-caliphate') - 1);
+    expect(ids.indexOf('300ah')).toBe(ids.indexOf('366ah') - 1);
     const bookmark = BOOKMARKS.find((b) => b.id === '300ah')!;
     expect(bookmark.playable).toEqual(['emirate300', 'seville', 'badajoz', 'zaragoza']);
     for (const id of bookmark.playable) {

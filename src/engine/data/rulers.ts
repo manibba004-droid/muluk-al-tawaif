@@ -41,6 +41,9 @@ const RULERS_1031: Record<string, RulerSeed> = {
   emirate300: ['Abd al-Rahman III al-Nasir', 'عبد الرحمن الثالث الناصر', 891, 912, ['charismatic', 'diplomatic', 'just'], 78, null],
   bobastro: ['Umar ibn Hafsun', 'عمر بن حفصون', 850, 880, ['warlike', 'charismatic', 'cruel'], 55, h('Ja‘far ibn Umar', 'جعفر بن عمر', 875)],
   fatimids: ['Ubayd Allah al-Mahdi', 'عبيد الله المهدي', 873, 909, ['pious', 'charismatic', 'diplomatic'], 80, h('Muhammad al-Qa’im', 'محمد القائم', 893)],
+  caliphate366: ['Hisham II al-Mu’ayyad', 'هشام الثاني المؤيد', 964, 976, ['pious', 'diplomatic'], 55, null],
+  medinaceli: ['Ghalib al-Nasiri', 'غالب الناصري', 900, 950, ['warlike', 'just', 'charismatic'], 72, null],
+  maghreb366: ['Buluggin ibn Ziri', 'بلقين بن زيري', 935, 972, ['warlike', 'diplomatic'], 65, h('Al-Mansur ibn Buluggin', 'المنصور بن بلقين', 955)],
 };
 
 const RULERS_1086: Record<string, RulerSeed> = {
@@ -79,6 +82,9 @@ const RULERS_1086: Record<string, RulerSeed> = {
   emirate300: ['Abd al-Rahman III al-Nasir', 'عبد الرحمن الثالث الناصر', 891, 912, ['charismatic', 'diplomatic', 'just'], 78, null],
   bobastro: ['Umar ibn Hafsun', 'عمر بن حفصون', 850, 880, ['warlike', 'charismatic', 'cruel'], 55, h('Ja‘far ibn Umar', 'جعفر بن عمر', 875)],
   fatimids: ['Ubayd Allah al-Mahdi', 'عبيد الله المهدي', 873, 909, ['pious', 'charismatic', 'diplomatic'], 80, h('Muhammad al-Qa’im', 'محمد القائم', 893)],
+  caliphate366: ['Hisham II al-Mu’ayyad', 'هشام الثاني المؤيد', 964, 976, ['pious', 'diplomatic'], 55, null],
+  medinaceli: ['Ghalib al-Nasiri', 'غالب الناصري', 900, 950, ['warlike', 'just', 'charismatic'], 72, null],
+  maghreb366: ['Buluggin ibn Ziri', 'بلقين بن زيري', 935, 972, ['warlike', 'diplomatic'], 65, h('Al-Mansur ibn Buluggin', 'المنصور بن بلقين', 955)],
 };
 
 const RULERS_92: Record<string, RulerSeed> = {
@@ -109,10 +115,23 @@ const RULERS_300: Record<string, RulerSeed> = {
   barcelona: ['Wilfred II Borrell', 'ويلفريد الثاني بوريل', 874, 897, ['warlike', 'just'], 58, null],
 };
 
+const RULERS_366: Record<string, RulerSeed> = {
+  ...RULERS_1031,
+  caliphate366: ['Hisham II al-Mu’ayyad', 'هشام الثاني المؤيد', 964, 976, ['pious', 'diplomatic'], 55, null],
+  medinaceli: ['Ghalib al-Nasiri', 'غالب الناصري', 900, 950, ['warlike', 'just', 'charismatic'], 72, null],
+  zaragoza: ['Abd al-Rahman ibn Yahya al-Tujibi', 'عبد الرحمن بن يحيى التجيبي', 925, 960, ['warlike', 'diplomatic'], 60, null],
+  leon: ['Ramiro III of Leon', 'راميرو الثالث الليوني', 961, 966, ['charismatic', 'pious'], 45, null],
+  castile: ['Garcia Fernandez', 'غارسيا فرنانديث', 938, 970, ['warlike', 'just'], 68, h('Sancho Garcia', 'سانشو غارسيا', 965)],
+  navarre: ['Sancho II Garces Abarca', 'سانشو الثاني غارسيس أباركا', 938, 970, ['warlike', 'just'], 70, h('Garcia Sanchez II', 'غارسيا سانشيث الثاني', 964)],
+  barcelona: ['Borrell II', 'بوريل الثاني', 927, 947, ['diplomatic', 'just'], 62, h('Ramon Borrell', 'رامون بوريل', 972)],
+  maghreb366: ['Buluggin ibn Ziri', 'بلقين بن زيري', 935, 972, ['warlike', 'diplomatic'], 65, h('Al-Mansur ibn Buluggin', 'المنصور بن بلقين', 955)],
+};
+
 export const STARTING_RULERS: Record<string, Record<string, RulerSeed>> = {
   '92ah': RULERS_92,
   '138ah': RULERS_138,
   '300ah': RULERS_300,
+  '366ah': RULERS_366,
   'fall-of-caliphate': RULERS_1031,
   'eve-of-zallaqa': RULERS_1086,
 };

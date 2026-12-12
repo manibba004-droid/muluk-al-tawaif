@@ -161,7 +161,7 @@ describe('dynasties: royal marriage & determinism', () => {
 describe('dynasties: succession types across 4 bookmarks', () => {
   it('valid ruler ages relative to each bookmark Hijri year; 8-trait closed union', () => {
     expect(ALL_TRAITS).toHaveLength(8);
-    const hijri: Record<string, number> = { '92ah': 92, '138ah': 138, '300ah': 300, 'fall-of-caliphate': 422, 'eve-of-zallaqa': 479 };
+    const hijri: Record<string, number> = { '92ah': 92, '138ah': 138, '300ah': 300, '366ah': 366, 'fall-of-caliphate': 422, 'eve-of-zallaqa': 479 };
     for (const b of BOOKMARKS) {
       const s = createGame(b.id, b.playable[0]!, 'ages');
       const active = new Set(Object.values(s.provinces).map((p) => p.owner));

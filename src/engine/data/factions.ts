@@ -54,6 +54,10 @@ export const FACTIONS: FactionDef[] = [
   { ...f('bobastro','Bobastro Rebellion (Banu Hafsun)','ثورة ببشتر (بنو حفصون)','Banu Hafsun','بنو حفصون','#6e3a2e','taifa','ronda',260,55,65),
     polityGroup: 'andalusi_muslim', playable: false },
   f('fatimids','Fatimid Caliphate','الخلافة الفاطمية','Fatimids','الفاطميون','#3a7a5e','maghreb','fez',650,75,72),
+  // 366 AH / 976 CE factions.
+  f('caliphate366','Caliphate of Cordoba','خلافة قرطبة','Umayyads / Regency Court','بنو أمية / بلاط الوصاية','#2e6e4e','taifa','cordoba',800,80,75),
+  f('medinaceli','Middle March (Medinaceli)','الثغر الأوسط (مدينة سالم)','Ghalib al-Nasiri','غالب الناصري','#5d7a5a','taifa','madrid',380,65,68),
+  f('maghreb366','Maghreb Zirids & Zanata','زيريو المغرب وزناتة','Zirids / Zanata','بنو زيري وزناتة','#476b5d','maghreb','fez',450,60,60),
 ];
 export const FACTION_BY_ID: ReadonlyMap<string, FactionDef> = new Map(FACTIONS.map((x) => [x.id, x]));
 
@@ -86,6 +90,14 @@ const NASIR_COURT: Bookmark['courtFactions'] = {
   berbers: { en: 'Muwallad Landowners', ar: 'المولدون وأعيان الكور' },
   saqaliba: { en: 'Palace Guard / Saqaliba', ar: 'الصقالبة وحرس القصر' },
   ulema: { en: 'Maliki Jurists & Qadis', ar: 'الفقهاء والقضاة' },
+};
+// 366 AH court slots: nobles=amirid_chancery, saqaliba=saqaliba_palace,
+// berbers=berber_mercenaries, ulema=frontier_army.
+const MANSUR_COURT: Bookmark['courtFactions'] = {
+  nobles: { en: "Amirid Chancery & Subh's Circle", ar: 'ديوان ابن أبي عامر وبطانة صبح' },
+  berbers: { en: 'Zanata Berber Contingent', ar: 'الجند البربر والزناتيون' },
+  saqaliba: { en: 'Palace Saqaliba Eunuchs', ar: 'فتيان الصقالبة في الزهراء' },
+  ulema: { en: 'Traditional Frontier Commanders', ar: 'قادة الثغور والجيش النظامي' },
 };
 const FATH_COURT: Bookmark['courtFactions'] = {
   nobles: { en: 'Defected Visigothic Nobles', ar: 'نبلاء القوط المنشقون' },
@@ -168,6 +180,24 @@ Object.assign(owners300, {
   algiers: 'fatimids', bejaia: 'fatimids', laghouat: 'fatimids',
 });
 
+const owners366: Record<string, string> = Object.fromEntries(
+  Object.keys(owners1031).map((pid) => [pid, 'caliphate366']),
+);
+Object.assign(owners366, {
+  // Middle March (Ghalib) and Upper March (Banu Tujib), playable
+  madrid: 'medinaceli', guadalajara: 'medinaceli', cuenca: 'medinaceli',
+  zaragoza: 'zaragoza', lleida: 'zaragoza', tortosa: 'zaragoza', teruel: 'zaragoza',
+  // Christian kingdoms (AI-only)
+  galicia: 'leon', asturias: 'leon', leon: 'leon', zamora: 'leon', porto: 'leon', salamanca: 'leon',
+  castile: 'castile', soria: 'castile', segovia: 'castile',
+  navarre: 'navarre', aragon: 'navarre', catalonia: 'barcelona',
+  // Maghreb Zirids & Zanata (AI-only)
+  tangier: 'maghreb366', ceuta: 'maghreb366', rif: 'maghreb366', sale: 'maghreb366',
+  meknes: 'maghreb366', fez: 'maghreb366', melilla: 'maghreb366', oujda: 'maghreb366',
+  tlemcen: 'maghreb366', oran: 'maghreb366', algiers: 'maghreb366', bejaia: 'maghreb366',
+  laghouat: 'maghreb366',
+});
+
 export const BOOKMARKS: Bookmark[] = [
   {
     id: '92ah', nameEn: '92 AH / 711 CE — Al-Fath: Crossing of Tariq', nameAr: '٩٢ هـ / ٧١١ م — الفتح: عبور طارق بن زياد',
@@ -195,6 +225,15 @@ export const BOOKMARKS: Bookmark[] = [
     playable: ['emirate300', 'seville', 'badajoz', 'zaragoza'],
     almoravidDecision: false,
     courtFactions: NASIR_COURT,
+  },
+  {
+    id: '366ah', nameEn: '366 AH / 976 CE — Al-Mansur: Court of the Child Caliph', nameAr: '٣٦٦ هـ / ٩٧٦ م — المنصور: بلاط الخليفة الصبي',
+    descEn: 'Al-Hakam II is dead and Hisham II is a child. Subh, al-Mushafi, and the rising Muhammad ibn Abi Amir struggle for the regency while Ghalib guards the Duero frontier. Dominate the court, launch the summer sawa’if, and become al-Mansur.',
+    descAr: 'مات الحكم الثاني وهشام الثاني صبي. تتصارع صبح والمصحفي والصاعد محمد بن أبي عامر على الوصاية بينما يحرس غالب ثغر دويرة. سيطر على البلاط وشنّ الصوائف الصيفية وكن المنصور.',
+    startYearCE: 976, startMonth: 10, owners: owners366,
+    playable: ['caliphate366', 'medinaceli', 'zaragoza'],
+    almoravidDecision: false,
+    courtFactions: MANSUR_COURT,
   },
   {
     id: 'fall-of-caliphate', nameEn: '422 AH / 1031 CE — Fall of the Caliphate', nameAr: '٤٢٢ هـ / ١٠٣١ م — سقوط الخلافة',

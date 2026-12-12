@@ -37,6 +37,8 @@ export interface GameState {
   emirate: { proclaimed: boolean; proclaimedTick: number; revoltSpawned: boolean } | null; // 138 AH
   flags: string[]; triggeredEventIds: string[]; pendingEvent: ActiveEvent | null;
   characters: CharacterMap;
+  regencyControl: number; // 366 AH Cordoba regency dominance 0..100
+  lastSaifaYear: number; // CE year of last sawa'if campaign
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -58,4 +60,5 @@ export type Command =
   | { type: 'appointScholar'; characterId: string; office: CourtOffice }
   | { type: 'inviteScholar'; characterId: string }
   | { type: 'offerTaa'; armyId: number }
-  | { type: 'proclaimCaliphate' };
+  | { type: 'proclaimCaliphate' }
+  | { type: 'launchSaifa'; target: string };

@@ -155,4 +155,58 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
         ] },
     ],
   },
+  // ---- 366 AH ----
+  {
+    id: '366_death_of_al_hakam', bookmarkIds: ['366ah'], isUnique: true,
+    titleKey: 'event.366_death_of_al_hakam.title', descKey: 'event.366_death_of_al_hakam.desc',
+    triggers: { hijriYearMin: 366, factionIds: ['caliphate366'] },
+    choices: [
+      { labelKey: 'event.366_death_of_al_hakam.choice0', tooltipKey: 'event.366_death_of_al_hakam.choice0.tip',
+        effects: [
+          { type: 'setFlag', flag: 'regency_council' },
+          { type: 'legitimacyDelta', amount: 8 },
+          { type: 'courtLoyaltyDelta', court: 'saqaliba', amount: 6 },
+        ] },
+      { labelKey: 'event.366_death_of_al_hakam.choice1', tooltipKey: 'event.366_death_of_al_hakam.choice1.tip',
+        effects: [
+          { type: 'goldDelta', amount: 60 },
+          { type: 'courtLoyaltyDelta', court: 'nobles', amount: -6 },
+        ] },
+    ],
+  },
+  {
+    id: '366_mughira_claim', bookmarkIds: ['366ah'], isUnique: true,
+    titleKey: 'event.366_mughira_claim.title', descKey: 'event.366_mughira_claim.desc',
+    triggers: { hijriYearMin: 367, factionIds: ['caliphate366'] },
+    choices: [
+      { labelKey: 'event.366_mughira_claim.choice0', tooltipKey: 'event.366_mughira_claim.choice0.tip',
+        effects: [
+          { type: 'legitimacyDelta', amount: 6 },
+          { type: 'courtLoyaltyDelta', court: 'ulema', amount: -8 },
+        ] },
+      { labelKey: 'event.366_mughira_claim.choice1', tooltipKey: 'event.366_mughira_claim.choice1.tip',
+        effects: [
+          { type: 'goldDelta', amount: -70 },
+          { type: 'courtLoyaltyDelta', court: 'nobles', amount: 8 },
+        ] },
+    ],
+  },
+  {
+    id: '366_first_saifa', bookmarkIds: ['366ah'], isUnique: true,
+    titleKey: 'event.366_first_saifa.title', descKey: 'event.366_first_saifa.desc',
+    triggers: { hijriYearMin: 367, factionIds: ['caliphate366'], goldMin: 150 },
+    choices: [
+      { labelKey: 'event.366_first_saifa.choice0', tooltipKey: 'event.366_first_saifa.choice0.tip',
+        effects: [
+          { type: 'spawnArmy', faction: 'caliphate366', province: 'cordoba', strength: 3000 },
+          { type: 'goldDelta', amount: -100 },
+          { type: 'prestigeDelta', amount: 6 },
+        ] },
+      { labelKey: 'event.366_first_saifa.choice1', tooltipKey: 'event.366_first_saifa.choice1.tip',
+        effects: [
+          { type: 'courtLoyaltyDelta', court: 'berbers', amount: 10 },
+          { type: 'goldDelta', amount: -50 },
+        ] },
+    ],
+  },
 ];

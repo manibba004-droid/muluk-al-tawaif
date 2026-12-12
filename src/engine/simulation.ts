@@ -40,7 +40,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
     mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null,
-    flags: [], triggeredEventIds: [], pendingEvent: null, characters: {}, almoravid: null, nextArmyId: 1, nextMercId: 1,
+    flags: [], triggeredEventIds: [], pendingEvent: null, characters: {}, regencyControl: 45, lastSaifaYear: 0, almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -350,6 +350,10 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       if (army) offerTaa(s, army);
       break;
     }
+    case 'launchSaifa': {
+      launchSaifa(s, cmd.target);
+      break;
+    }
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -372,8 +376,10 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
 function hireMercenaries(s: GameState, faction: string): void {
   const f = s.factions[faction];
   const def = FACTION_BY_ID.get(faction);
-  if (!f || !def || f.treasury < 120) return;
-  f.treasury -= 120;
+  // High regency dominance unlocks full Berber recruitment at lower cost.
+  const cost = s.bookmarkId === '366ah' && faction === 'caliphate366' && s.regencyControl >= 70 ? 90 : 120;
+  if (!f || !def || f.treasury < cost) return;
+  f.treasury -= cost;
   const strength = randInt(s, 900, 1500);
   const captain = MERC_CAPTAINS[randInt(s, 0, MERC_CAPTAINS.length - 1)]!;
   const merc = { id: s.nextMercId++, employer: faction, captain, strength, wage: 18, province: def.capital, unpaidMonths: 0 };
@@ -489,6 +495,44 @@ function offerTaa(s: GameState, army: Army): void {
   s.dynasties[army.faction]!.ruler.legitimacy =
     clamp(s.dynasties[army.faction]!.ruler.legitimacy + 2, 0, 100);
   log(s, 'ev.taaAccepted', { a: army.faction, province: prov.id });
+}
+
+/** Seasonal sawa'if: summer expedition against a border Christian province. */
+export function saifaAvailable(s: GameState): boolean {
+  return s.monthCE >= 6 && s.monthCE <= 8 && s.lastSaifaYear !== s.yearCE &&
+    (s.factions[s.playerFaction]?.treasury ?? 0) >= 100;
+}
+function launchSaifa(s: GameState, target: string): void {
+  const me = s.factions[s.playerFaction]!;
+  const prov = s.provinces[target];
+  if (!prov || !saifaAvailable(s)) return;
+  const ownerDef = FACTION_BY_ID.get(prov.owner);
+  if (!ownerDef || ownerDef.polityGroup !== 'christian_kingdom') return;
+  const armyStrength = s.armies
+    .filter((a) => a.faction === s.playerFaction)
+    .reduce((sum, a) => sum + a.strength, 0);
+  if (armyStrength < 2000) return;
+  me.treasury -= 100;
+  s.lastSaifaYear = s.yearCE;
+  const successChance = clamp(0.35 + armyStrength / (armyStrength + prov.garrison * 4), 0, 0.92);
+  if (nextRandom(s) < successChance) {
+    const plunder = 90 + Math.round((PROVINCE_BY_ID.get(target)?.wealth ?? 5) * 12);
+    me.treasury += plunder;
+    me.prestige = clamp(me.prestige + 8, 0, 100);
+    prov.garrison = Math.round(prov.garrison * 0.6);
+    prov.unrest = clamp(prov.unrest + 15, 0, 100);
+    if (s.bookmarkId === '366ah' && s.playerFaction === 'caliphate366') {
+      s.regencyControl = clamp(s.regencyControl + 8, 0, 100);
+    }
+    log(s, 'ev.saifaVictory', { a: s.playerFaction, province: target, amount: plunder });
+  } else {
+    me.prestige = clamp(me.prestige - 8, 0, 100);
+    for (const court of COURT_FACTIONS) me.court[court] = clamp(me.court[court] - 6, 0, 100);
+    if (s.bookmarkId === '366ah' && s.playerFaction === 'caliphate366') {
+      s.regencyControl = clamp(s.regencyControl - 10, 0, 100);
+    }
+    log(s, 'ev.saifaDefeat', { a: s.playerFaction, province: target });
+  }
 }
 
 function royalMarriage(s: GameState, from: string, to: string): void {
@@ -621,6 +665,8 @@ function tickInPlace(s: GameState): void {
     if (!f.alive) continue;
     for (const court of COURT_FACTIONS) {
       if (f.court[court] + f.guard * 8 >= 15) continue; // standing guard dampens coup risk
+      // High regency dominance suppresses palace coups in 366 AH Cordoba.
+      if (s.bookmarkId === '366ah' && id === 'caliphate366' && s.regencyControl >= 70 && court === 'saqaliba') continue;
       if (court === 'saqaliba') {
         f.treasury -= 80; f.prestige = clamp(f.prestige - 15, 0, 100);
         log(s, 'ev.coup', { a: id, faction: court });
@@ -830,6 +876,26 @@ function tickInPlace(s: GameState): void {
       } else if (!shouldClaim && character.isClaimant) {
         character.isClaimant = false;
       }
+    }
+  }
+
+  // 366 AH regency dominance dynamics.
+  if (s.bookmarkId === '366ah' && s.factions['caliphate366']?.alive) {
+    const court = s.factions['caliphate366']!;
+    if (s.regencyControl >= 70) {
+      court.court.ulema = clamp(court.court.ulema - 1.2, 0, 100); // frontier army
+      court.court.saqaliba = clamp(court.court.saqaliba - 1.2, 0, 100); // palace eunuchs
+      court.court.berbers = clamp(court.court.berbers + 0.3, 0, 100); // Zanata contingent
+    } else if (s.regencyControl < 30 && nextRandom(s) < 0.08) {
+      // Umayyad restoration coup / Ghalib's break.
+      s.dynasties['caliphate366']!.ruler.legitimacy =
+        clamp(s.dynasties['caliphate366']!.ruler.legitimacy - 8, 0, 100);
+      court.prestige = clamp(court.prestige - 10, 0, 100);
+      s.truces = s.truces.filter((tr) =>
+        !((tr.a === 'caliphate366' && tr.b === 'medinaceli') ||
+          (tr.b === 'caliphate366' && tr.a === 'medinaceli')));
+      s.regencyControl = 35;
+      log(s, 'ev.regencyCoup', { a: 'caliphate366' });
     }
   }
 
