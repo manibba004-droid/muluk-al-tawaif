@@ -15,10 +15,10 @@ const tick = (s: GameState): GameState => {
 };
 
 describe('characters: genealogy invariants across all bookmarks', () => {
-  it('dense historical roster per era (55-70 in 422 AH, 45-55 in 92/138 AH, 20-30 later), DAG parentage, parent age gap >= 13', () => {
+  it('dense historical roster per era (55-70 in 422/479 AH, 45-55 in 92/138 AH, 20-30 later), DAG parentage, parent age gap >= 13', () => {
     for (const b of BOOKMARKS) {
       const pack = CHARACTER_PACKS[b.id]!;
-      const [min, max] = b.id === 'fall-of-caliphate' ? [55, 70]
+      const [min, max] = (b.id === 'fall-of-caliphate' || b.id === 'eve-of-zallaqa') ? [55, 70]
         : (b.id === '92ah' || b.id === '138ah') ? [45, 55] : [20, 30];
       expect(pack.length, b.id).toBeGreaterThanOrEqual(min);
       expect(pack.length, b.id).toBeLessThanOrEqual(max);
