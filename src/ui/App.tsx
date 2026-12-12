@@ -628,7 +628,10 @@ export default function App() {
                 ))}
                 <dd className="edges">
                   {(ADJACENCY[selSeed.id] ?? []).map((e) => (
-                    <button key={e.to} onClick={() => setSelected(e.to)}>
+                    <button key={e.to} onClick={() => {
+                        setSelected(e.to);
+                        window.dispatchEvent(new CustomEvent('muluk:flyTo', { detail: e.to }));
+                      }}>
                       {provinceName(lang, e.to)} ({t(lang, e.kind)})
                     </button>
                   ))}
@@ -702,7 +705,9 @@ export default function App() {
         </div>
       )}
       {state.lastBattle && !state.pendingEvent && (
-        <div className="battleReport">
+        <div className="battleReport" onClick={() =>
+            window.dispatchEvent(new CustomEvent('muluk:flyTo',
+              { detail: state.lastBattle!.provinceId }))}>
           <strong>{t(lang, 'battle.report')}: {provinceName(lang, state.lastBattle.provinceId)} — {state.lastBattle.attackerWon ? t(lang, 'battle.won') : t(lang, 'battle.lost')}</strong>
           <span>{t(lang, 'battle.attacker')} {factionName(lang, state.lastBattle.attackerFaction)} {state.lastBattle.attackerStrength} · {t(lang, 'battle.casualties')} {state.lastBattle.attackerCasualties}</span>
           <span>{t(lang, 'battle.defender')} {factionName(lang, state.lastBattle.defenderFaction)} {state.lastBattle.defenderStrength} · {t(lang, 'battle.casualties')} {state.lastBattle.defenderCasualties}</span>

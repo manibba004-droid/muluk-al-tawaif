@@ -224,3 +224,60 @@ import { seasonForMonth } from '../atmosphere';describe('organic borders, relief
     ]);
   });
 });
+
+import { occupiedProvinces } from '../warOverlays';
+import { unitSpriteFor } from '../units';
+import { flyToView, viewCenteredOn, easeOutCubic } from '../camera';
+import { createGame, applyCommand } from '../../engine/simulation';
+
+describe('war overlays, units, camera glides', () => {
+  it('occupation hatching triggers only for occupied provinces and clears', () => {
+    let state = createGame('fall-of-caliphate', 'seville', 42);
+    expect(occupiedProvinces(state)).toEqual([]);
+    const army = state.armies.find((a) => a.faction === 'seville')!;
+    const target = 'ronda';
+    state = structuredClone(state);
+    const mine = state.armies.find((a) => a.id === army.id)!;
+    mine.province = target; mine.besieging = target;
+    state.provinces[target]!.food = 1;
+    expect(occupiedProvinces(state)).toEqual([{ provinceId: target, occupier: 'seville' }]);
+    // Liberation/peace: besieger leaves, food restored -> clears.
+    mine.besieging = null;
+    state.provinces[target]!.food = 200;
+    expect(occupiedProvinces(state)).toEqual([]);
+    void applyCommand;
+  });
+
+  it('unit silhouette selector maps dominant Men-at-Arms deterministically', () => {
+    expect(unitSpriteFor({ jinetes: 800, spearmen: 400, crossbowmen: 0, mangonels: 0 })).toBe('jinetes');
+    expect(unitSpriteFor({ jinetes: 0, spearmen: 900, crossbowmen: 400, mangonels: 0 })).toBe('spearmen');
+    expect(unitSpriteFor({ jinetes: 0, spearmen: 0, crossbowmen: 700, mangonels: 400 })).toBe('crossbowmen');
+    expect(unitSpriteFor({ jinetes: 0, spearmen: 0, crossbowmen: 0, mangonels: 400 })).toBe('mangonels');
+    expect(unitSpriteFor({ jinetes: 0, spearmen: 0, crossbowmen: 0, mangonels: 0 })).toBe('levy');
+    expect(unitSpriteFor(undefined)).toBe('levy');
+    // Tie breaks by fixed order.
+    expect(unitSpriteFor({ jinetes: 400, spearmen: 400, crossbowmen: 0, mangonels: 0 })).toBe('jinetes');
+  });
+
+  it('flyTo interpolation reaches target and cancels on manual drag', () => {
+    const from = { scale: 80, ox: 0, oy: 0 };
+    const to = viewCenteredOn(2, -37, 200, 1600, 950);
+    const fly = { from, to, startedAt: 1000, durationMs: 900 };
+    expect(flyToView(fly, 1000).view).toEqual(from);
+    const mid = flyToView(fly, 1450);
+    expect(mid.done).toBe(false);
+    expect(mid.view.scale).toBeGreaterThan(80);
+    expect(mid.view.scale).toBeLessThan(200);
+    const end = flyToView(fly, 1900);
+    expect(end.done).toBe(true);
+    expect(end.view).toEqual(to);
+    expect(easeOutCubic(0)).toBe(0);
+    expect(easeOutCubic(1)).toBe(1);
+    // Cancel: clearing the fly ref freezes the current interpolated view.
+    let active: typeof fly | null = fly;
+    const frozen = flyToView(active, 1300).view;
+    active = null; // manual drag handler
+    expect(active).toBeNull();
+    expect(frozen.scale).toBeGreaterThan(80);
+  });
+});

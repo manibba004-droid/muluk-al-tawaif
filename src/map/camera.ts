@@ -55,3 +55,30 @@ export function pinchView(view: View,
   const zoomed = zoomAt(view, prev.x, prev.y, factor, w, h, b);
   return panBy(zoomed, next.x - prev.x, next.y - prev.y, w, h, b);
 }
+
+/** Cubic ease-out for camera glides. */
+export function easeOutCubic(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - clamped, 3);
+}
+
+export interface FlyTo { from: View; to: View; startedAt: number; durationMs: number }
+
+/** View centered on world point (x, y) at target scale. */
+export function viewCenteredOn(x: number, y: number, scale: number, w: number, h: number): View {
+  return { scale, ox: w / 2 - x * scale, oy: h / 2 - y * scale };
+}
+
+/** Interpolated view during a flyTo glide; done=true at/after duration. */
+export function flyToView(fly: FlyTo, now: number): { view: View; done: boolean } {
+  const t = fly.durationMs <= 0 ? 1 : (now - fly.startedAt) / fly.durationMs;
+  const e = easeOutCubic(t);
+  return {
+    view: {
+      scale: fly.from.scale + (fly.to.scale - fly.from.scale) * e,
+      ox: fly.from.ox + (fly.to.ox - fly.from.ox) * e,
+      oy: fly.from.oy + (fly.to.oy - fly.from.oy) * e,
+    },
+    done: t >= 1,
+  };
+}

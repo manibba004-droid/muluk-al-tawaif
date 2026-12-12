@@ -25,6 +25,11 @@ import { drawAtmosphere, seasonForMonth } from './atmosphere';
 import { hijriFromDayCount, HIJRI_MONTHS_AR, HIJRI_MONTHS_EN } from '../engine/calendar';
 import { hijriDayCount } from '../engine/simulation';
 import { drawForests, drawRoads, drawSeaTraffic } from './microGeography';
+import { drawFarmland, drawCliffs, drawShorelines, drawCapitalWalls, drawHarborPiers } from './terrainDetails';
+import { occupiedProvinces, drawOccupationHatching, drawFrontierGlow, drawScorchedSiege } from './warOverlays';
+import { unitSpriteFor, drawUnitSilhouette, drawSiegeCampProps, drawBattleClash } from './units';
+import { drawPaperFrame, paperFrameAlpha } from './paperFrame';
+import { flyToView, viewCenteredOn, type FlyTo } from './camera';
 
 interface Props {
   state: GameState; lang: Lang; selected: string | null;
@@ -48,6 +53,35 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
   const wrapRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const flyRef = useRef<FlyTo | null>(null);
+  useEffect(() => {
+    const onFly = (e: Event) => {
+      const provinceId = (e as CustomEvent<string>).detail;
+      const seed = PROVINCE_BY_ID.get(provinceId);
+      const wrap = wrapRef.current;
+      if (!seed || !wrap || !viewRef.current) return;
+      const [x, y] = project(seed.lon, seed.lat);
+      const targetScale = Math.max(viewRef.current.scale, 190);
+      flyRef.current = {
+        from: viewRef.current,
+        to: viewCenteredOn(x, y, targetScale, wrap.clientWidth, wrap.clientHeight),
+        startedAt: performance.now(), durationMs: 900,
+      };
+    };
+    window.addEventListener('muluk:flyTo', onFly);
+    return () => window.removeEventListener('muluk:flyTo', onFly);
+  }, []);
+  useEffect(() => {
+    if (!flyRef.current) return;
+    const id = window.setInterval(() => {
+      if (!flyRef.current) { window.clearInterval(id); return; }
+      const { view, done } = flyToView(flyRef.current, performance.now());
+      viewRef.current = view;
+      setFrame((n) => n + 1);
+      if (done) { flyRef.current = null; window.clearInterval(id); }
+    }, 16);
+    return () => window.clearInterval(id);
+  });
   const pinchRef = useRef<{ x: number; y: number; dist: number } | null>(null);
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [, setFrame] = useState(0);
@@ -127,6 +161,12 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       }
     }
     drawRoads(ctx, roads, toCanvas);
+    const capitals = ORGANIC.map((prov) => [prov.lon, prov.lat] as [number, number]);
+    drawFarmland(ctx, toCanvas, landTest, capitals, season);
+    drawCliffs(ctx, canvas.width, canvas.height,
+      (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)], landTest);
+    drawShorelines(ctx, toCanvas,
+      ORGANIC.flatMap((prov) => prov.polygons.flatMap((poly) => poly)));
     return { canvas, scale };
   }, [season]);
 
@@ -497,6 +537,8 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         strength: army.strength, stars, supplied: army.supplied,
         player: army.faction === state.playerFaction, besieging: !!army.besieging,
       });
+      drawUnitSilhouette(ctx, x + 24, y + 8, unitSpriteFor(army.maa),
+        army.march && army.march.toProvinceId < army.province ? -1 : 1, 0.9);
       const armyMuslim = FACTION_BY_ID.get(army.faction)?.polityGroup !== 'christian_kingdom';
       drawCoa(ctx, x - 17, y - 10, 7,
         coaFor(state.dynasties[army.faction]?.ruler.dynastyId ?? army.faction, armyMuslim));
@@ -541,10 +583,41 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       };
       bar(battle.attackerMorale, -12, '#b03a2e');
       bar(battle.defenderMorale, -5, '#2e6e4e');
+      drawBattleClash(ctx, x, y + 18, phase);
     }
     // Ambient sea traffic (fades in with terrain) + cloud shadows/vignette.
     if (blend > 0.05) drawSeaTraffic(ctx, toScreen, phase, blend);
+    // War readability: occupation hatching + hostile frontier glow.
+    for (const occupation of occupiedProvinces(state)) {
+      const prov = ORGANIC.find((o) => o.id === occupation.provinceId);
+      if (!prov) continue;
+      ctx.beginPath();
+      for (const poly of prov.polygons) for (const ring of poly) trace(ring);
+      const [cx, cy] = toScreen(prov.lon, prov.lat);
+      drawOccupationHatching(ctx,
+        FACTION_BY_ID.get(occupation.occupier)?.color ?? '#7e2a22',
+        { x: cx - 90, y: cy - 70, w: 180, h: 140 });
+      drawFrontierGlow(ctx, phase);
+    }
+    // Scorched sieges + pitched camps.
+    for (const army of state.armies) {
+      if (!army.besieging) continue;
+      const seed = PROVINCE_BY_ID.get(army.besieging)!;
+      const [sx, sy] = toScreen(seed.lon, seed.lat);
+      drawScorchedSiege(ctx, sx, sy, phase);
+      if (blend > 0.2) drawSiegeCampProps(ctx, sx, sy + 16, phase);
+    }
+    // Capital walls + harbor piers at zoom.
+    if (blend > 0.35) {
+      for (const prov of ORGANIC) {
+        const [x, y] = toScreen(prov.lon, prov.lat);
+        drawCapitalWalls(ctx, x, y, 13);
+        if (['algeciras', 'tangier', 'ceuta', 'almeria', 'valencia', 'seville', 'cadiz', 'malaga']
+          .includes(prov.id)) drawHarborPiers(ctx, x, y + 8, phase);
+      }
+    }
     drawAtmosphere(ctx, w, h, phase);
+    drawPaperFrame(ctx, w, h, paperFrameAlpha(blend));
   });
 
   const hoverSeed = hover ? PROVINCE_BY_ID.get(hover.id) : undefined;
@@ -560,7 +633,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         ref={canvasRef}
         data-testid="map-canvas"
         style={{ touchAction: 'none' }}
-        onMouseDown={(e) => { dragRef.current = { x: e.clientX, y: e.clientY, moved: false }; }}
+        onMouseDown={(e) => { flyRef.current = null; dragRef.current = { x: e.clientX, y: e.clientY, moved: false }; }}
         onMouseMove={(e) => {
           const drag = dragRef.current;
           if (drag && viewRef.current) {
