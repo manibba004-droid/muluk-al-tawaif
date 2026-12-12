@@ -14,6 +14,14 @@ function log(s: GameState, key: string, params: Record<string, string | number>)
 }
 
 export function createGame(bookmarkId: string, playerFaction: string, seed: string | number): GameState {
+  const playerDef = FACTION_BY_ID.get(playerFaction);
+  if (!playerDef) throw new Error(`Unknown player faction: ${playerFaction}`);
+  if (!playerDef.playable) {
+    throw new Error(
+      `Faction "${playerFaction}" (${playerDef.nameEn}) is not playable: only Muslim states ` +
+      `(Andalusi Taifas and Maghreb polities) can be played; Christian kingdoms are AI-only.`,
+    );
+  }
   const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
   const state: GameState = {
     version: 1, bookmarkId: bookmark.id, playerFaction,

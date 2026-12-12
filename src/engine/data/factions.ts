@@ -1,10 +1,18 @@
 export type FactionKind = 'taifa' | 'christian' | 'maghreb';
+export type PolityGroup = 'andalusi_muslim' | 'maghreb_muslim' | 'christian_kingdom';
 export interface FactionDef {
   id: string; nameEn: string; nameAr: string; dynastyEn: string; dynastyAr: string;
   color: string; kind: FactionKind; capital: string; treasury: number; prestige: number; aggression: number;
+  /** Only Muslim polities (Andalusi Taifas and Maghreb states) are playable;
+   *  Christian kingdoms are active AI-only powers. */
+  polityGroup: PolityGroup;
+  playable: boolean;
 }
-const f = (id: string, nameEn: string, nameAr: string, dynastyEn: string, dynastyAr: string, color: string, kind: FactionKind, capital: string, treasury: number, prestige: number, aggression: number): FactionDef =>
-  ({ id, nameEn, nameAr, dynastyEn, dynastyAr, color, kind, capital, treasury, prestige, aggression });
+const f = (id: string, nameEn: string, nameAr: string, dynastyEn: string, dynastyAr: string, color: string, kind: FactionKind, capital: string, treasury: number, prestige: number, aggression: number): FactionDef => ({
+  id, nameEn, nameAr, dynastyEn, dynastyAr, color, kind, capital, treasury, prestige, aggression,
+  polityGroup: kind === 'taifa' ? 'andalusi_muslim' : kind === 'maghreb' ? 'maghreb_muslim' : 'christian_kingdom',
+  playable: kind !== 'christian',
+});
 
 export const FACTIONS: FactionDef[] = [
   f('seville','Seville','إشبيلية','Abbadids','بنو عباد','#8c3b2e','taifa','seville',420,62,72),
@@ -70,7 +78,7 @@ export const BOOKMARKS: Bookmark[] = [
     descEn: 'Córdoba has fallen. Every city is a kingdom, and every kingdom is prey.',
     descAr: 'سقطت قرطبة، فصارت كل مدينة مملكة، وكل مملكة فريسة.',
     startYearCE: 1031, startMonth: 11, owners: owners1031,
-    playable: ['seville','cordoba','toledo','zaragoza','granada','badajoz','valencia','almeria','leon','castile','almoravids'],
+    playable: ['seville','cordoba','toledo','zaragoza','granada','badajoz','valencia','almeria','murcia','malaga','algeciras','silves','denia','almoravids','hammadids','ceuta'],
     almoravidDecision: false,
   },
   {
@@ -78,7 +86,7 @@ export const BOOKMARKS: Bookmark[] = [
     descEn: 'Toledo has fallen to Alfonso VI. Pay the parias, fight alone — or call Yusuf ibn Tashfin across the Strait.',
     descAr: 'سقطت طليطلة بيد ألفونسو السادس. ادفع الجزية، أو قاتل وحيداً، أو استدعِ يوسف بن تاشفين عبر المضيق.',
     startYearCE: 1086, startMonth: 5, owners: owners1086,
-    playable: ['seville','zaragoza','granada','badajoz','valencia','almeria','castile','almoravids'],
+    playable: ['seville','zaragoza','granada','badajoz','valencia','almeria','denia','almoravids','hammadids','ceuta'],
     almoravidDecision: true,
   },
 ];

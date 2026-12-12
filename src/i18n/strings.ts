@@ -3,6 +3,7 @@ export const STRINGS = {
   en: {
     title: "Muluk al-Tawa'if", subtitle: 'Kings of the Taifas — Al-Andalus & the Maghreb',
     newGame: 'New game', bookmark: 'Bookmark', playAs: 'Play as', seed: 'Seed', start: 'Begin reign',
+    aiOnly: 'AI Only', inspectFactions: 'Inspect factions (Christian kingdoms are AI-only)',
     pause: 'Pause', play: 'Play', step: 'Step month', speed: 'Speed',
     treasury: 'Treasury', prestige: 'Prestige', provinces: 'Provinces', armies: 'Armies',
     dateCE: '{month} {year} CE', dateAH: '{month} {year} AH',
@@ -48,6 +49,7 @@ export const STRINGS = {
   ar: {
     title: 'ملوك الطوائف', subtitle: 'ملوك الطوائف — الأندلس والمغرب',
     newGame: 'لعبة جديدة', bookmark: 'السيناريو', playAs: 'العب بصفتك', seed: 'البذرة', start: 'ابدأ الحكم',
+    aiOnly: 'للذكاء الاصطناعي فقط', inspectFactions: 'فحص الدول (الممالك المسيحية للذكاء الاصطناعي فقط)',
     pause: 'إيقاف', play: 'تشغيل', step: 'تقدّم شهراً', speed: 'السرعة',
     treasury: 'الخزينة', prestige: 'الهيبة', provinces: 'المقاطعات', armies: 'الجيوش',
     dateCE: '{month} {year} م', dateAH: '{month} {year} هـ',

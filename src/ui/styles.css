@@ -63,3 +63,8 @@ main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 0; height: ca
   .mapWrap { height: 62vh; order: -1; }
   .panel { overflow: visible; }
 }
+
+.inspectFactions { font-size: 13px; margin-bottom: 8px; }
+.factionGrid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 150px; overflow-y: auto; }
+.factionGrid button { font-size: 11.5px; padding: 3px 7px; display: inline-flex; gap: 5px; align-items: center; }
+.aiBadge { font-style: normal; background: var(--accent); color: #f8f0da; border-radius: 2px; padding: 0 4px; font-size: 10px; }

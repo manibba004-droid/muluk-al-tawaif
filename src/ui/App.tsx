@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import MapCanvas from '../map/MapCanvas';
-import { BOOKMARKS, FACTION_BY_ID } from '../engine/data/factions';
+import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../engine/data/factions';
 import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
 import {
@@ -26,6 +26,7 @@ export default function App() {
   const [seed, setSeed] = useState('zallaqa-1086');
   const [state, setState] = useState<GameState>(() => createGame(BOOKMARKS[0]!.id, 'seville', 'zallaqa-1086'));
   const [selected, setSelected] = useState<string | null>('seville');
+  const [previewFaction, setPreviewFaction] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(900);
 
@@ -41,6 +42,9 @@ export default function App() {
   }, [playing, speed]);
 
   const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
+  const playableOptions = bookmark.playable.filter((id) => FACTION_BY_ID.get(id)?.playable);
+  const bookmarkFactions = FACTIONS.filter((f) => Object.values(bookmark.owners).includes(f.id));
+  const previewIsAiOnly = previewFaction !== null && !FACTION_BY_ID.get(previewFaction)?.playable;
   const me = state.factions[state.playerFaction]!;
   const hijri = hijriDate(state.yearCE, state.monthCE);
   const monthsCE = t(lang, 'monthsCE').split('|');
@@ -111,6 +115,7 @@ export default function App() {
             <label>{t(lang, 'bookmark')}
               <select value={bookmarkId} onChange={(e) => {
                 setBookmarkId(e.target.value);
+                setPreviewFaction(null);
                 const b = BOOKMARKS.find((x) => x.id === e.target.value)!;
                 if (!b.playable.includes(player)) setPlayer(b.playable[0]!);
               }}>
@@ -119,12 +124,33 @@ export default function App() {
             </label>
             <p className="desc">{lang === 'ar' ? bookmark.descAr : bookmark.descEn}</p>
             <label>{t(lang, 'playAs')}
-              <select value={player} onChange={(e) => setPlayer(e.target.value)}>
-                {bookmark.playable.map((id) => <option key={id} value={id}>{factionName(lang, id)}</option>)}
+              <select value={player} onChange={(e) => { setPlayer(e.target.value); setPreviewFaction(e.target.value); }}>
+                {playableOptions.map((id) => <option key={id} value={id}>{factionName(lang, id)}</option>)}
               </select>
             </label>
+            <div className="inspectFactions">
+              <span>{t(lang, 'inspectFactions')}</span>
+              <div className="factionGrid">
+                {bookmarkFactions.map((f) => (
+                  <button key={f.id} type="button"
+                    className={previewFaction === f.id ? 'active' : ''}
+                    onClick={() => {
+                      setPreviewFaction(f.id);
+                      setSelected(f.capital);
+                      if (f.playable) setPlayer(f.id);
+                    }}>
+                    <span className="swatch" style={{ background: f.color }} />
+                    {factionName(lang, f.id)}
+                    {!f.playable && <em className="aiBadge">{t(lang, 'aiOnly')}</em>}
+                  </button>
+                ))}
+              </div>
+              {previewIsAiOnly && previewFaction && (
+                <p className="desc">{factionName(lang, previewFaction)} — {t(lang, 'aiOnly')}</p>
+              )}
+            </div>
             <label>{t(lang, 'seed')}<input value={seed} onChange={(e) => setSeed(e.target.value)} /></label>
-            <button className="primary" onClick={() => {
+            <button className="primary" disabled={previewIsAiOnly} onClick={() => {
               setState(createGame(bookmarkId, player, seed));
               setSelected(FACTION_BY_ID.get(player)?.capital ?? null);
               setPlaying(false);
