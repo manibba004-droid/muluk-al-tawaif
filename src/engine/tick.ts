@@ -36,8 +36,8 @@ export function advanceBattleDay(battle: ActiveBattle): boolean {
   battle.days += 1;
   const phase = battlePhase(battle);
   const intensity = phase === 'skirmish' ? 0.035 : phase === 'melee' ? 0.07 : 0.11;
-  const defenderLoss = Math.round(battle.attackerStrength * intensity * battle.counterEfficiency);
-  const attackerLoss = Math.round(battle.defenderStrength * intensity / Math.max(0.4, battle.counterEfficiency));
+  const defenderLoss = Math.round(battle.attackerStrength * intensity * battle.counterEfficiency * 1.3);
+  const attackerLoss = Math.round(battle.defenderStrength * intensity * 0.8 / Math.max(0.4, battle.counterEfficiency));
   battle.defenderStrength = Math.max(0, battle.defenderStrength - defenderLoss);
   battle.attackerStrength = Math.max(0, battle.attackerStrength - attackerLoss);
   battle.attackerMorale = Math.max(0, Math.round(

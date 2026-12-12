@@ -33,7 +33,7 @@ export interface Army {
 }
 export interface Tribute { payer: string; receiver: string; amount: number; untilTick: number }
 export interface Truce { a: string; b: string; untilTick: number }
-export interface League { a: string; b: string }
+export interface League { a: string; b: string; untilTick?: number }
 export interface Mercenary {
   id: number; employer: string; captain: string; strength: number; wage: number;
   province: string; unpaidMonths: number;
@@ -53,6 +53,12 @@ export interface OpinionModifier {
 }
 export interface Prisoner { characterId: string; captorFaction: string; sinceTick: number }
 
+export interface War {
+  a: string; b: string; startedTick: number;
+  warscoreA: number; exhaustionA: number; exhaustionB: number;
+  occupiedByA: string[]; occupiedByB: string[];
+  battlesWonA: number; battlesWonB: number;
+}
 export interface GameState {
   version: 1; bookmarkId: string; playerFaction: string;
   tick: number; yearCE: number; monthCE: number; // month 1-12
@@ -79,10 +85,17 @@ export interface GameState {
   perks: Record<LifestyleId, number>;
   prisoners: Prisoner[];
   lastBattle: import('./combat').BattleReport | null;
+  wars?: War[];
+  pariasCooldowns?: Record<string, number>;
+  lastCoupTick?: Record<string, number>;
+  provinceUpgrades?: Record<string, { irrigation: number; fortification: number; granary: number }>;
 }
 
 export type Command =
   | { type: 'tick' }
+  | { type: 'declareWar'; faction: string; target: string }
+  | { type: 'peaceTreaty'; faction: string; target: string; kind: 'enforce' | 'whitePeace' | 'surrender' }
+  | { type: 'investProvince'; province: string; kind: 'irrigation' | 'fortification' | 'granary' }
   | { type: 'stepDay' }
   | { type: 'marchArmy'; armyId: number; target: string }
   | { type: 'cancelMarch'; armyId: number }

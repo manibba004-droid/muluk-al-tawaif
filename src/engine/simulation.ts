@@ -21,6 +21,7 @@ import { getOpinion } from './opinion';
 import { gregorianFromTotalDays, hijriFromDayCount, hijriToDayCount, GREGORIAN_MONTH_DAYS } from './calendar';
 import { advanceBattleDay, travelDaysFor } from './tick';
 import { maaEffectiveness } from './combat';
+import { declareWar, warBetween, recordCapture, recordBattleWin, warscoreFor, maxTransfer, canWhitePeace } from './war';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -53,7 +54,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     stress: 0, pendingMentalBreak: false, copingTraits: [], schemes: [], opinionModifiers: [],
     rivalries: [], claims: [], lifestyle: null, focusPoints: 0,
     perks: { martial: 0, stewardship: 0, diplomacy: 0, scholarship: 0 },
-    prisoners: [], lastBattle: null,
+    prisoners: [], lastBattle: null, wars: [], pariasCooldowns: {}, lastCoupTick: {}, provinceUpgrades: {},
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -143,7 +144,8 @@ const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export const hasTruce = (s: GameState, a: string, b: string) =>
   s.truces.some((t) => t.untilTick > s.tick && pairKey(t.a, t.b) === pairKey(a, b));
 export const inLeague = (s: GameState, a: string, b: string) =>
-  s.leagues.some((l) => pairKey(l.a, l.b) === pairKey(a, b));
+  s.leagues.some((l) => pairKey(l.a, l.b) === pairKey(a, b) &&
+    (l.untilTick === undefined || l.untilTick > s.tick));
 export const tributeBetween = (s: GameState, payer: string, receiver: string) =>
   s.tributes.find((t) => t.payer === payer && t.receiver === receiver && t.untilTick > s.tick);
 function addTruce(s: GameState, a: string, b: string, months: number): void {
@@ -212,9 +214,24 @@ export function attritionFor(s: GameState, army: Army): number {
 }
 
 /* ---------------- diplomacy ---------------- */
+export function grossMonthlyIncome(s: GameState, faction: string): number {
+  return Math.round(provincesOf(s, faction).reduce(
+    (sum, pid) => sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0), 0) * 2.2);
+}
 export function pariasAmount(s: GameState, payer: string, receiver: string): number {
   const ratio = factionPower(s, receiver) / Math.max(1, factionPower(s, payer));
-  return clamp(Math.round(14 * ratio), 8, 60);
+  const cap = Math.max(4, Math.floor(grossMonthlyIncome(s, payer) * 0.3));
+  return clamp(Math.round(14 * ratio), 4, Math.min(60, cap));
+}
+/** Solvency guard: refuse parias that guarantee a default spiral. */
+export function pariasSolvent(s: GameState, payer: string, amount: number): boolean {
+  const f = s.factions[payer]!;
+  const income = grossMonthlyIncome(s, payer);
+  const upkeep = Math.round(s.armies.filter((a) => a.faction === payer)
+    .reduce((sum, a) => sum + a.strength, 0) * 0.006) + provincesOf(s, payer).length * 3;
+  if (income - upkeep - amount < 0) return false;
+  if (f.treasury - amount * 3 < 0 && f.treasury < amount * 3) return false;
+  return true;
 }
 /** Deterministic utility scorer used by AI (and to judge player offers). */
 export function aiUtility(s: GameState, actor: string, target: string, action: 'demandTribute' | 'attack' | 'league'): number {
@@ -227,13 +244,20 @@ export function aiUtility(s: GameState, actor: string, target: string, action: '
   return (commonThreat ? 45 : 5) + (FACTION_BY_ID.get(actor)?.kind === FACTION_BY_ID.get(target)?.kind ? 15 : 0);
 }
 
-function agreeTribute(s: GameState, payer: string, receiver: string): void {
+function agreeTribute(s: GameState, payer: string, receiver: string): boolean {
   const amount = pariasAmount(s, payer, receiver);
+  s.pariasCooldowns ??= {};
+  if ((s.pariasCooldowns[pairKey(payer, receiver)] ?? -999) > s.tick) return false;
+  if (!pariasSolvent(s, payer, amount)) {
+    log(s, 'ev.tributeRefused', { a: payer, b: receiver });
+    return false;
+  }
   s.tributes = s.tributes.filter((t) => !(t.payer === payer && t.receiver === receiver));
   s.tributes.push({ payer, receiver, amount, untilTick: s.tick + 24 });
   addTruce(s, payer, receiver, 24);
   s.factions[payer]!.prestige = clamp(s.factions[payer]!.prestige - 4, 0, 100);
   log(s, 'ev.tributeAgreed', { a: payer, b: receiver });
+  return true;
 }
 
 /* ---------------- commands ---------------- */
@@ -260,6 +284,35 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     case 'cancelMarch': {
       const army = s.armies.find((a) => a.id === cmd.armyId);
       if (army?.march && !army.march.locked) army.march = null;
+      break;
+    }
+    case 'declareWar': {
+      if (cmd.faction !== cmd.target && !hasTruce(s, cmd.faction, cmd.target)) {
+        declareWar(s, cmd.faction, cmd.target);
+        log(s, 'ev.warDeclared', { a: cmd.faction, b: cmd.target });
+      }
+      break;
+    }
+    case 'peaceTreaty': {
+      const enforcer = cmd.kind === 'surrender'
+        ? (cmd.target) : cmd.faction;
+      if (cmd.kind === 'whitePeace' && !canWhitePeace(s, cmd.faction, cmd.target) &&
+          Math.abs(warscoreFor(s, cmd.faction, cmd.target)) < 75) break;
+      resolvePeace(s, cmd.faction, cmd.target, cmd.kind, enforcer);
+      break;
+    }
+    case 'investProvince': {
+      const prov = s.provinces[cmd.province];
+      if (!prov || prov.owner !== s.playerFaction) break;
+      s.provinceUpgrades ??= {};
+      const up = s.provinceUpgrades[cmd.province] ??=
+        { irrigation: 0, fortification: 0, granary: 0 };
+      const cost = 220;
+      if (up[cmd.kind] >= 3 || s.factions[s.playerFaction]!.treasury < cost) break;
+      up[cmd.kind]++;
+      s.factions[s.playerFaction]!.treasury -= cost;
+      if (cmd.kind === 'granary') prov.food += 60;
+      log(s, 'ev.invested', { a: s.playerFaction, province: cmd.province });
       break;
     }
     case 'offerParias': {
@@ -717,7 +770,7 @@ function arriveArmy(s: GameState, army: Army): void {
   const defenders = s.armies.filter((a) => a.province === target && a.faction !== army.faction && !a.march);
   if (owner !== army.faction && (defenders.length > 0 || s.provinces[target]!.garrison > 200)) {
     const defenderStrength = defenders.reduce((sum, a) => sum + a.strength, 0) +
-      Math.round(s.provinces[target]!.garrison * 0.6);
+      Math.round(s.provinces[target]!.garrison * 0.35);
     const defenderMaa = defenders[0]?.maa ?? emptyMaa();
     s.activeBattles.push({
       provinceId: target,
@@ -751,11 +804,19 @@ function finalizeBattle(s: GameState, battle: (typeof s.activeBattles)[number]):
   const province = s.provinces[battle.provinceId]!;
   if (attackerWon) {
     province.garrison = Math.round(province.garrison * 0.4);
+    const previousOwner = province.owner;
     province.owner = battle.attackerFaction;
+    recordCapture(s, battle.attackerFaction, previousOwner, battle.provinceId);
     province.unrest = clamp(province.unrest + 18, 0, 100);
     for (const id of battle.attackerArmyIds) {
       const army = s.armies.find((a) => a.id === id);
       if (army) army.besieging = null;
+    }
+  } else if (battle.attackerMorale > 35) {
+    // Field battle lost but the siege lines hold: food keeps draining.
+    for (const id of battle.attackerArmyIds) {
+      const army = s.armies.find((a) => a.id === id);
+      if (army && army.strength > 400) army.besieging = battle.provinceId;
     }
   } else {
     for (const id of battle.attackerArmyIds) {
@@ -773,6 +834,8 @@ function finalizeBattle(s: GameState, battle: (typeof s.activeBattles)[number]):
     attackerWon,
     champions: [],
   };
+  recordBattleWin(s, attackerWon ? battle.attackerFaction : battle.defenderFaction,
+    attackerWon ? battle.defenderFaction : battle.attackerFaction);
   log(s, 'ev.battle', { a: battle.attackerFaction, b: battle.defenderFaction });
 }
 
@@ -804,7 +867,17 @@ function stepDayInPlace(s: GameState): void {
     const province = s.provinces[army.besieging]!;
     if (province.owner === army.faction) continue;
     const mangonels = army.maa?.mangonels ?? 0;
-    province.food = Math.max(0, province.food - (0.9 + mangonels * 0.35));
+    province.food = Math.max(0, province.food - (1.6 + mangonels * 0.35));
+    if (province.food <= 0 && province.owner !== army.faction) {
+      const oldOwner = province.owner;
+      province.owner = army.faction;
+      province.garrison = Math.max(200, Math.round(army.strength * 0.15));
+      province.food = 30;
+      province.unrest = 55;
+      army.besieging = null;
+      recordCapture(s, army.faction, oldOwner, province.id);
+      log(s, 'ev.provinceFell', { a: army.faction, province: province.id });
+    }
     if (s.totalDays % 15 === 0 && nextRandom(s) < 0.4) {
       province.garrison = Math.max(0, Math.round(province.garrison * 0.97));
     }
@@ -856,10 +929,40 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       const prov = s.provinces[pid]!;
       const sulhFactor = prov.sulhUntilTick > s.tick ? 0.6 : 1; // sulh: lower tax output
       const unrestFactor = 1 - prov.unrest / 200;
-      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * sulhFactor * unrestFactor;
+      const irrigation = s.provinceUpgrades?.[pid]?.irrigation ?? 0;
+      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * (1 + irrigation * 0.25) * sulhFactor * unrestFactor;
     }, 0) * 2.2 * taxMult * (Object.values(s.characters).some((c) => c.alive && c.factionId === id && c.courtOffice === 'vizier') ? 1.05 : 1));
-    const upkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.006);
+    const armyUpkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.004);
+    const courtAdmin = Math.round(4 + provs.length * 3 + f.prestige * 0.1 + Math.max(0, f.treasury - 1500) * 0.025);
+    const campaignCost = s.armies.filter((a) => a.faction === id &&
+      s.provinces[a.province]?.owner !== id).length * 9;
+    const upkeep = armyUpkeep + courtAdmin + campaignCost;
     f.treasury += income - upkeep;
+    // AI fiscal discipline: disband mercenaries in peacetime / low reserves.
+    if (id !== s.playerFaction) {
+      const atWar = (s.wars ?? []).some((w) => w.a === id || w.b === id) ||
+        s.armies.some((a) => a.faction === id && a.besieging);
+      if (!atWar || f.treasury < upkeep * 3) {
+        for (const merc of s.mercenaries.filter((m) => m.employer === id)) {
+          s.armies = s.armies.filter((a) => a.mercenaryId !== merc.id);
+          log(s, 'ev.mercDisbanded', { a: id });
+        }
+        s.mercenaries = s.mercenaries.filter((m) => m.employer !== id);
+      }
+      // AI replenishes depleted field armies when solvent.
+      const fieldArmy = s.armies.filter((a) => a.faction === id && a.mercenaryId === null)
+        .sort((a, b) => b.strength - a.strength)[0];
+      if (fieldArmy && fieldArmy.strength < 3200 && f.treasury > 260) {
+        fieldArmy.strength += 220; f.treasury -= 34;
+      }
+      // Solvent AI invests surplus in irrigation (gold sink with ROI).
+      if (f.treasury > 900 && provs.length) {
+        const target = provs[0]!;
+        s.provinceUpgrades ??= {};
+        const up = s.provinceUpgrades[target] ??= { irrigation: 0, fortification: 0, granary: 0 };
+        if (up.irrigation < 3) { up.irrigation++; f.treasury -= 220; }
+      }
+    }
     f.warExhaustion = clamp(f.warExhaustion - 1, 0, 100);
     const paying = s.tributes.some((t) => t.payer === id && t.untilTick > s.tick);
     f.court.nobles = clamp(f.court.nobles + (f.taxRate === 2 ? -2 : f.taxRate === 0 ? 1 : 0) - (paying ? 1 : 0), 0, 100);
@@ -868,6 +971,9 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
     f.court.ulema = clamp(f.court.ulema + (f.taxRate === 2 ? -2 : 0) - (paying ? 2 : 0), 0, 100);
     const ruler = s.dynasties[id]?.ruler;
     if (ruler) for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] + traitCourtDrift(ruler, c), 0, 100);
+    for (const c of COURT_FACTIONS) {
+      if (f.court[c] < 55) f.court[c] = clamp(f.court[c] + 0.9, 0, 100);
+    }
     // Garrison food slowly restocks in peacetime provinces.
     for (const pid of provs) {
       const p = s.provinces[pid]!;
@@ -886,6 +992,8 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       s.truces = s.truces.filter((x) => pairKey(x.a, x.b) !== pairKey(t.payer, t.receiver));
       payer.prestige = clamp(payer.prestige - 10 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
       log(s, 'ev.tributeBankrupt', { a: t.payer, b: t.receiver });
+      s.pariasCooldowns ??= {};
+      s.pariasCooldowns[pairKey(t.payer, t.receiver)] = s.tick + 24;
     } else {
       payer.treasury -= t.amount; receiver.treasury += t.amount;
       payer.prestige = clamp(payer.prestige - 0.4 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
@@ -928,6 +1036,11 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
     if (!f.alive) continue;
     for (const court of COURT_FACTIONS) {
       if (f.court[court] + f.guard * 8 >= 15) continue; // standing guard dampens coup risk
+      s.lastCoupTick ??= {};
+      if (s.tick - (s.lastCoupTick[`${id}:${court}`] ?? -999) < 36) continue; // post-coup stabilization
+      const legitimacy = s.dynasties[id]?.ruler.legitimacy ?? 50;
+      if (legitimacy >= 45 && f.court[court] >= 12) continue; // genuine crisis only
+      s.lastCoupTick[`${id}:${court}`] = s.tick;
       // High regency dominance suppresses palace coups in 366 AH Cordoba.
       if (s.bookmarkId === '366ah' && id === 'caliphate366' && s.regencyControl >= 70 && court === 'saqaliba') continue;
       if (court === 'saqaliba') {
@@ -971,11 +1084,12 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
         prov.food = 30;
         prov.unrest = 60; // stormed: full plunder, high unrest
         prov.sulhUntilTick = 0;
-        s.factions[army.faction]!.treasury += (PROVINCE_BY_ID.get(prov.id)?.wealth ?? 0) * 10;
+        s.factions[army.faction]!.treasury += (PROVINCE_BY_ID.get(prov.id)?.wealth ?? 0) * 16;
         if (s.musa?.arrived && army.faction === 'tariq') s.musa.rivalry = clamp(s.musa.rivalry + 5, 0, 100);
         army.besieging = null;
         s.factions[army.faction]!.prestige = clamp(s.factions[army.faction]!.prestige + 5, 0, 100);
         if (s.factions[oldOwner]) s.factions[oldOwner]!.prestige = clamp(s.factions[oldOwner]!.prestige - 5, 0, 100);
+        recordCapture(s, army.faction, oldOwner, prov.id);
         log(s, 'ev.provinceFell', { a: army.faction, province: prov.id });
       }
     }
@@ -1088,7 +1202,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       }
       // Births to married dynasty couples.
       if (character.gender === 'F' && age >= 16 && age <= 40 && character.spouseIds.length > 0 &&
-          nextRandom(s) < 0.008) {
+          nextRandom(s) < 0.03) {
         const father = s.characters[character.spouseIds[0]!];
         if (father?.alive) {
           const gender = nextRandom(s) < 0.5 ? 'M' : 'F';
@@ -1124,6 +1238,41 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
         me.prestige = clamp(me.prestige + 0.1, 0, 100);
       }
       if (character.courtOffice === 'vizier') me.court.nobles = clamp(me.court.nobles + 0.1, 0, 100);
+    }
+    // Dynasty continuity: cadet/kinsman heir fallback + ruler marriage.
+    for (const [fid, dynasty] of Object.entries(s.dynasties)) {
+      if (!s.factions[fid]?.alive) continue;
+      if (!dynasty.heir) {
+        const cadet = Object.values(s.characters)
+          .filter((c) => c.alive && c.factionId === fid && c.gender === 'M' &&
+            hijriYear - c.birthYearHijri >= 14 && c.role !== 'ruler')
+          .sort((a, b) => b.loyalty - a.loyalty)[0];
+        if (cadet) {
+          dynasty.heir = {
+            nameEn: cadet.name.en, nameAr: cadet.name.ar,
+            birthYear: s.yearCE - (hijriYear - cadet.birthYearHijri),
+          };
+        }
+      }
+      const rulerChar = Object.values(s.characters).find(
+        (c) => c.alive && c.role === 'ruler' && c.factionId === fid);
+      if (rulerChar && rulerChar.spouseIds.length === 0 &&
+          hijriYear - rulerChar.birthYearHijri >= 16 &&
+          hijriYear - rulerChar.birthYearHijri <= 55 && nextRandom(s) < 0.04) {
+        const spouseId = `spouse-${fid}-${s.tick}`;
+        if (!s.characters[spouseId]) {
+          const name = generateAndalusiName(s, 'F', rulerChar.name.en);
+          s.characters[spouseId] = {
+            id: spouseId, name, gender: 'F',
+            birthYearHijri: hijriYear - 22, alive: true, isHistorical: false,
+            spouseIds: [rulerChar.id], role: 'family', factionId: fid,
+            locationProvinceId: rulerChar.locationProvinceId,
+            martial: 3, statecraft: 6, learning: 6, loyalty: 85, traits: ['diplomatic'],
+            ...(rulerChar.dynastyId ? { dynastyId: rulerChar.dynastyId } : {}),
+          };
+          rulerChar.spouseIds.push(spouseId);
+        }
+      }
     }
     // Pretenders: disloyal adult dynasty males when legitimacy collapses.
     const rulerLegitimacy = s.dynasties[s.playerFaction]!.ruler.legitimacy;
@@ -1186,58 +1335,189 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
 }
 
 /* ---------------- deterministic AI ---------------- */
+/** Seeded war-desire score: traits, strength ratio, claims, era pressure. */
+export function warDesire(s: GameState, actor: string, target: string): number {
+  const me = factionPower(s, actor), them = factionPower(s, target);
+  const ratio = me / Math.max(1, them);
+  const def = FACTION_BY_ID.get(actor);
+  const aggression = (def?.aggression ?? 50) / 100;
+  const traits = s.dynasties[actor]?.ruler.traits ?? [];
+  let score = (ratio - 1.0) * 55 * aggression;
+  if (traits.includes('warlike')) score += 14;
+  if (traits.includes('greedy')) score += 6;
+  if (traits.includes('just') || traits.includes('pious')) score -= 8;
+  if (s.claims.length && actor === s.playerFaction) score += 10;
+  // Bookmark geopolitical pressure.
+  const actorKind = def?.kind;
+  const targetKind = FACTION_BY_ID.get(target)?.kind;
+  if ((s.bookmarkId === 'fall-of-caliphate' || s.bookmarkId === 'eve-of-zallaqa') &&
+      actorKind === 'christian' && targetKind !== 'christian') score += 16; // Reconquista
+  if (s.bookmarkId === '92ah' && actor === 'tariq') score += 30; // rapid conquest
+  if (s.bookmarkId === '300ah' && actor === 'emirate300') score += 18; // reunification
+  if (s.bookmarkId === '366ah' && actor === 'caliphate366' && targetKind === 'christian') score += 14; // sawa'if
+  if (s.bookmarkId === '138ah' && (actor === 'umayyad' || actor === 'fihri')) score += 14;
+  // League deterrence is capped: allies add 25% effective power, not immunity.
+  if (inLeague(s, actor, target)) score -= 30;
+  const leagueAllies = s.leagues.filter((l) =>
+    (l.a === target || l.b === target) && (l.untilTick === undefined || l.untilTick > s.tick)).length;
+  score -= Math.min(18, leagueAllies * 7);
+  if (hasTruce(s, actor, target) && !warBetween(s, actor, target)) score -= 100;
+  if (tributeBetween(s, target, actor)) score -= 25; // already paying parias
+  score -= (s.factions[actor]?.warExhaustion ?? 0) * 0.5;
+  return score;
+}
+
+function aiMarchToWar(s: GameState, actor: string, target: string): boolean {
+  const army = s.armies.filter((a) => a.faction === actor && !a.besieging && !a.march)
+    .sort((a, b) => b.strength - a.strength)[0];
+  if (!army) return false;
+  const options = (ADJACENCY[army.province] ?? [])
+    .filter((e) => s.provinces[e.to]!.owner === target)
+    .sort((a, b) => (s.provinces[a.to]!.garrison +
+      s.armies.filter((x) => x.province === a.to && x.faction === target)
+        .reduce((sum, x) => sum + x.strength, 0)) -
+      (s.provinces[b.to]!.garrison +
+      s.armies.filter((x) => x.province === b.to && x.faction === target)
+        .reduce((sum, x) => sum + x.strength, 0)));
+  if (options.length) {
+    if (!warBetween(s, actor, target)) log(s, 'ev.warDeclared', { a: actor, b: target });
+    declareWar(s, actor, target);
+    startMarch(s, army, options[0]!.to);
+    const second = s.armies.filter((a) => a.faction === actor && a.id !== army.id &&
+      !a.besieging && !a.march &&
+      (ADJACENCY[a.province] ?? []).some((e) => e.to === options[0]!.to))[0];
+    if (second) startMarch(s, second, options[0]!.to);
+    return true;
+  }
+  // Rally: step through own territory toward the frontier.
+  const frontier = provincesOf(s, actor).filter((pid) =>
+    (ADJACENCY[pid] ?? []).some((e) => s.provinces[e.to]!.owner === target));
+  const step = (ADJACENCY[army.province] ?? []).find((e) =>
+    s.provinces[e.to]!.owner === actor && frontier.includes(e.to)) ??
+    (ADJACENCY[army.province] ?? []).find((e) => s.provinces[e.to]!.owner === actor);
+  if (step) { startMarch(s, army, step.to); return true; }
+  return false;
+}
+
+function startMarch(s: GameState, army: Army, target: string): void {
+  const edge = edgeBetween(army.province, target);
+  if (!edge) { moveArmy(s, army, target); return; }
+  const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
+  army.march = {
+    fromProvinceId: army.province, toProvinceId: target, progressDays: 0,
+    totalTravelDays: travelDaysFor(edge.kind, commander?.martial ?? 5), locked: false,
+  };
+}
+
 function runAI(s: GameState): void {
   const ids = sortedIds(s.factions);
   ids.forEach((id, index) => {
     const f = s.factions[id]!;
     if (!f.alive || id === s.playerFaction) return;
-    if ((s.tick + index) % 3 !== 0) return; // staggered deliberation
+    if ((s.tick + index) % 2 !== 0) return; // staggered deliberation
     const neighbours = neighboursOfFaction(s, id).filter((n) => s.factions[n]?.alive);
     if (!neighbours.length) return;
 
-    // 1) Defensive league when threatened.
+    // 0) Continue existing wars: keep marching/sieging.
+    const activeWar = (s.wars ?? []).find((w) => w.a === id || w.b === id);
+    if (activeWar) {
+      const enemy = activeWar.a === id ? activeWar.b : activeWar.a;
+      if (neighbours.includes(enemy)) aiMarchToWar(s, id, enemy);
+      return;
+    }
+
+    // 1) War desire evaluator (seeded stochastic roll for seed variance).
+    const warTargets = neighbours
+      .map((n) => ({ n, score: warDesire(s, id, n) + nextRandom(s) * 26 - 8 }))
+      .filter((t) => t.score > 16)
+      .sort((a, b) => b.score - a.score);
+    if (warTargets.length && aiMarchToWar(s, id, warTargets[0]!.n)) return;
+
+    // 2) Defensive league when threatened (time-limited, capped deterrence).
     const threat = neighbours.some((n) => factionPower(s, n) > factionPower(s, id) * 1.35);
     if (threat) {
       const partner = neighbours.find((n) => !inLeague(s, id, n) && aiUtility(s, id, n, 'league') > 30);
-      if (partner && nextRandom(s) < 0.6) {
-        s.leagues.push({ a: id, b: partner }); addTruce(s, id, partner, 36);
+      if (partner && nextRandom(s) < 0.5) {
+        s.leagues.push({ a: id, b: partner, untilTick: s.tick + 60 });
+        addTruce(s, id, partner, 36);
         log(s, 'ev.leagueFormed', { a: id, b: partner });
         return;
       }
-      if (f.treasury > 260 && s.mercenaries.filter((m) => m.employer === id).length < 2) { hireMercenaries(s, id); return; }
+      if (f.treasury > 320 && s.mercenaries.filter((m) => m.employer === id).length < 2) {
+        hireMercenaries(s, id); return;
+      }
     }
 
-    // 2) Demand parias from a weaker neighbour (utility-scored).
+    // 3) Demand parias from a weaker neighbour (solvency-guarded).
     const tributeTarget = neighbours
-      .filter((n) => !tributeBetween(s, n, id) && aiUtility(s, id, n, 'demandTribute') > 34)
+      .filter((n) => !tributeBetween(s, n, id) && aiUtility(s, id, n, 'demandTribute') > 38)
       .sort((a, b) => aiUtility(s, id, b, 'demandTribute') - aiUtility(s, id, a, 'demandTribute'))[0];
     if (tributeTarget) {
       log(s, 'ev.demandTribute', { a: id, b: tributeTarget });
       const fear = factionPower(s, id) / Math.max(1, factionPower(s, tributeTarget));
-      if (tributeTarget !== s.playerFaction && fear > 1.25 && nextRandom(s) < 0.75) {
-        agreeTribute(s, tributeTarget, id);
-      }
-      return;
-    }
-
-    // 3) Opportunistic attack on the weakest border province.
-    const attackTarget = neighbours
-      .filter((n) => aiUtility(s, id, n, 'attack') > 22)
-      .sort((a, b) => factionPower(s, a) - factionPower(s, b))[0];
-    if (attackTarget && nextRandom(s) < 0.55) {
-      const army = s.armies.filter((a) => a.faction === id && !a.besieging).sort((a, b) => b.strength - a.strength)[0];
-      if (!army) return;
-      // March toward the nearest enemy province (one step along adjacency).
-      const options = (ADJACENCY[army.province] ?? []).filter((e) => s.provinces[e.to]!.owner === attackTarget);
-      if (options.length) {
-        log(s, 'ev.warDeclared', { a: id, b: attackTarget });
-        moveArmy(s, army, options[0]!.to);
-      } else {
-        const step = (ADJACENCY[army.province] ?? []).find((e) => s.provinces[e.to]!.owner === id);
-        if (step) moveArmy(s, army, step.to);
+      if (tributeTarget !== s.playerFaction && fear > 1.3 && nextRandom(s) < 0.7) {
+        if (!agreeTribute(s, tributeTarget, id) && nextRandom(s) < 0.5) {
+          aiMarchToWar(s, id, tributeTarget); // refusal = casus belli
+        }
       }
     }
   });
+  updateWars(s);
+}
+
+/** Monthly war exhaustion + AI peace negotiation. */
+function updateWars(s: GameState): void {
+  s.wars ??= [];
+  for (const war of [...s.wars]) {
+    const siegesA = s.armies.filter((a) => a.faction === war.a && a.besieging).length;
+    const siegesB = s.armies.filter((a) => a.faction === war.b && a.besieging).length;
+    war.exhaustionA = clamp(war.exhaustionA + 1.2 + siegesB * 1.5, 0, 100);
+    war.exhaustionB = clamp(war.exhaustionB + 1.2 + siegesA * 1.5, 0, 100);
+    const age = s.tick - war.startedTick;
+    const decisive = Math.abs(war.warscoreA) >= 75;
+    const stalled = age >= 60; // hard cap: no war past 5 years
+    const exhausted = war.exhaustionA >= 85 && war.exhaustionB >= 85;
+    const bankrupt = (s.factions[war.a]?.treasury ?? 0) < 0 ||
+      (s.factions[war.b]?.treasury ?? 0) < 0;
+    if (decisive || stalled || exhausted || (bankrupt && age >= 24)) {
+      const winner = war.warscoreA > 12 ? war.a : war.warscoreA < -12 ? war.b : null;
+      resolvePeace(s, war.a, war.b, winner ? 'enforce' : 'whitePeace', winner ?? war.a);
+    }
+  }
+}
+
+/** Structured peace: enforce demands / white peace / surrender + 5y truce. */
+export function resolvePeace(
+  s: GameState, a: string, b: string,
+  kind: 'enforce' | 'whitePeace' | 'surrender', enforcer: string,
+): void {
+  const war = warBetween(s, a, b);
+  if (!war) return;
+  const loser = enforcer === a ? b : a;
+  if (kind !== 'whitePeace') {
+    const score = Math.abs(warscoreFor(s, enforcer, loser));
+    const occupied = (war.a === enforcer ? war.occupiedByA : war.occupiedByB)
+      .filter((pid) => s.provinces[pid]?.owner === enforcer);
+    // Occupied provinces already transferred by capture; cap total kept,
+    // return the excess to the loser (anti-wipe).
+    const keep = maxTransfer(Math.max(score, 60));
+    for (const pid of occupied.slice(keep)) {
+      s.provinces[pid]!.owner = loser;
+      s.provinces[pid]!.unrest = 30;
+    }
+    if (score >= 60 && s.factions[loser]?.alive) {
+      agreeTribute(s, loser, enforcer);
+    }
+  }
+  for (const army of s.armies) {
+    if ((army.faction === a && army.besieging && s.provinces[army.besieging]?.owner === b) ||
+        (army.faction === b && army.besieging && s.provinces[army.besieging]?.owner === a)) {
+      army.besieging = null;
+    }
+  }
+  s.wars = (s.wars ?? []).filter((w) => w !== war);
+  addTruce(s, a, b, 60); // deterministic 5-year truce
+  log(s, 'ev.peaceTreaty', { a: enforcer, b: loser });
 }
 
 /* ---------------- hashing ---------------- */

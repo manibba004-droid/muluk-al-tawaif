@@ -285,6 +285,28 @@ export default function App() {
         <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
       </>);
       case 'military': return (<>
+        <p><strong>{t(lang, 'war.title')}</strong></p>
+        {(state.wars ?? []).filter((w) => w.a === state.playerFaction || w.b === state.playerFaction)
+          .map((w) => {
+            const enemy = w.a === state.playerFaction ? w.b : w.a;
+            const score = w.a === state.playerFaction ? w.warscoreA : -w.warscoreA;
+            const exhaustion = Math.round(w.a === state.playerFaction ? w.exhaustionA : w.exhaustionB);
+            return (
+              <p key={`${w.a}-${w.b}`}>
+                {factionName(lang, enemy)} · {t(lang, 'war.score')} {Math.round(score)} ·
+                {' '}{t(lang, 'war.exhaustion')} {exhaustion}
+                <button disabled={score < 60} onClick={() => dispatch({
+                  type: 'peaceTreaty', faction: state.playerFaction, target: enemy, kind: 'enforce' })}>
+                  {t(lang, 'war.enforce')}</button>
+                <button onClick={() => dispatch({
+                  type: 'peaceTreaty', faction: state.playerFaction, target: enemy, kind: 'whitePeace' })}>
+                  {t(lang, 'war.whitePeace')}</button>
+                <button onClick={() => dispatch({
+                  type: 'peaceTreaty', faction: state.playerFaction, target: enemy, kind: 'surrender' })}>
+                  {t(lang, 'war.surrender')}</button>
+              </p>
+            );
+          })}
         <p>{t(lang, 'hud.army')}: {armyStrength} · {t(lang, 'hud.upkeep')}: -{upkeep}{t(lang, 'hud.perMonth')}</p>
         {MAA_TYPES.map((maa) => (
           <p key={maa}>{t(lang, `maa.${maa}` as StringKey)}: {state.armies
@@ -648,6 +670,16 @@ export default function App() {
               <button className="primary" onClick={() => dispatch({ type: 'marchArmy', armyId: marchable.id, target: selected })}>
                 {t(lang, 'moveArmyHere')} ({marchable.strength})
               </button>
+            )}
+            {selected && selState?.owner === state.playerFaction && (
+              <p>
+                {(['irrigation', 'fortification', 'granary'] as const).map((kind) => (
+                  <button key={kind} disabled={me.treasury < 220}
+                    onClick={() => dispatch({ type: 'investProvince', province: selected, kind })}>
+                    {t(lang, `invest.${kind}` as StringKey)}
+                  </button>
+                ))}
+              </p>
             )}
             {selected && selState && selState.sulhUntilTick > state.tick && (
               <p className="desc">{t(lang, 'sulhActive')}</p>
