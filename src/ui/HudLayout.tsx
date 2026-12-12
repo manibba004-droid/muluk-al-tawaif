@@ -4,20 +4,22 @@ import { t, type Lang, type StringKey } from '../i18n/strings';
 import PortraitSvg, { type PortraitRank } from './portraits/PortraitSvg';
 import BreakdownTooltip, { type BreakdownRow } from './Tooltip';
 import MapModeBar, { type MapMode } from './MapModeBar';
+import { MedievalIcon, type MedievalIconName } from './icons/MedievalIcons';
+import { playParchment } from './audio';
 
 export interface HudResource {
-  id: string; icon: string; labelKey: StringKey; value: string; delta: string;
+  id: string; icon: MedievalIconName; labelKey: StringKey; value: string; delta: string;
   rows: BreakdownRow[]; total: string;
 }
 export interface HudAlert { id: string; labelKey: StringKey; drawer: DrawerId }
 export type DrawerId = 'realm' | 'military' | 'court' | 'intrigue' | 'characters' | 'decisions';
-const DRAWERS: { id: DrawerId; icon: string; labelKey: StringKey; shortcut: string }[] = [
-  { id: 'realm', icon: '♜', labelKey: 'hud.realm', shortcut: 'F1' },
-  { id: 'military', icon: '⚔', labelKey: 'hud.military', shortcut: 'F2' },
-  { id: 'court', icon: '♟', labelKey: 'hud.court', shortcut: 'F3' },
-  { id: 'intrigue', icon: '🗡', labelKey: 'hud.intrigue', shortcut: 'F4' },
-  { id: 'characters', icon: '👑', labelKey: 'hud.characters', shortcut: 'F5' },
-  { id: 'decisions', icon: '✦', labelKey: 'hud.decisions', shortcut: 'F6' },
+const DRAWERS: { id: DrawerId; icon: MedievalIconName; labelKey: StringKey; shortcut: string }[] = [
+  { id: 'realm', icon: 'citadel', labelKey: 'hud.realm', shortcut: 'F1' },
+  { id: 'military', icon: 'scimitars', labelKey: 'hud.military', shortcut: 'F2' },
+  { id: 'court', icon: 'scales', labelKey: 'hud.court', shortcut: 'F3' },
+  { id: 'intrigue', icon: 'dagger', labelKey: 'hud.intrigue', shortcut: 'F4' },
+  { id: 'characters', icon: 'crown', labelKey: 'hud.characters', shortcut: 'F5' },
+  { id: 'decisions', icon: 'star8', labelKey: 'hud.decisions', shortcut: 'F6' },
 ];
 
 export interface HudProps {
@@ -75,7 +77,7 @@ export default function HudLayout(props: HudProps) {
           <BreakdownTooltip key={resource.id} title={t(lang, resource.labelKey)}
             rows={resource.rows} total={resource.total}>
             <span className="resource">
-              <span className="resourceIcon">{resource.icon}</span>
+              <span className="resourceIcon"><MedievalIcon name={resource.icon} size={16} /></span>
               <b>{resource.value}</b>
               <small>{resource.delta}</small>
             </span>
@@ -88,8 +90,8 @@ export default function HudLayout(props: HudProps) {
           <button key={d.id} className={drawer === d.id ? 'active' : ''}
             title={`${t(lang, d.labelKey)} (${d.shortcut})`}
             aria-label={t(lang, d.labelKey)}
-            onClick={() => setDrawer(drawer === d.id ? null : d.id)}>
-            {d.icon}
+            onClick={() => { playParchment(); setDrawer(drawer === d.id ? null : d.id); }}>
+            <MedievalIcon name={d.icon} size={19} />
           </button>
         ))}
       </nav>
@@ -134,13 +136,13 @@ export default function HudLayout(props: HudProps) {
         </div>
         <div className="speedPips">
           <button onClick={props.onTogglePlay} aria-label={props.playing ? 'Pause' : 'Play'}>
-            {props.playing ? '❚❚' : '▶'}
+            {props.playing ? <MedievalIcon name="pause" size={15} /> : <MedievalIcon name="play" size={15} />}
           </button>
           <button onClick={props.onStep} aria-label="Step day">+1</button>
           {[1000, 333, 143, 67, 33].map((speed, i) => (
             <button key={speed} className={props.speed === speed ? 'active' : ''}
               onClick={() => props.onSpeed(speed)} aria-label={`Speed ${i + 1}`}>
-              {'▸'.repeat(i + 1)}
+              {'›'.repeat(i + 1)}
             </button>
           ))}
         </div>

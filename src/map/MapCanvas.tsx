@@ -178,7 +178,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     const view = viewRef.current;
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#41625e'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#33495c'; ctx.fillRect(0, 0, w, h);
     const toScreen = (lon: number, lat: number): [number, number] => {
       const [x, y] = project(lon, lat);
       return [x * view.scale + view.ox, y * view.scale + view.oy];
@@ -335,7 +335,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
           ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 0.9;
           ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#2b1d0e'; ctx.font = '8px Georgia, serif'; ctx.textAlign = 'center';
-          ctx.fillText('▲', x, y + 2.8);
+          ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4.5, y + 3.5); ctx.lineTo(x - 4.5, y + 3.5); ctx.closePath(); ctx.fill();
         }
       }
     }
@@ -378,7 +378,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         ctx.font = 'bold 9.5px Georgia, serif'; ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(35,24,12,0.95)';
         const garrison = state.provinces[p.id]?.garrison ?? 0;
-        ctx.fillText(`⚑${seed.fortification} · ${Math.round(garrison / 100) / 10}k`, x, y + 20);
+        ctx.fillText(`${seed.fortification} · ${Math.round(garrison / 100) / 10}k`, x, y + 20);
       }
     }
     // LOD labels: realm names (macro) cross-fading to province names.
@@ -502,7 +502,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 1.4; ctx.stroke();
       const remaining = army.march.totalTravelDays - army.march.progressDays;
       const arrival = hijriFromDayCount(hijriDayCount(state) + remaining);
-      const badge = `${army.march.locked ? '🔒 ' : ''}${arrival.day} ${
+      const badge = `${army.march.locked ? '[locked] ' : ''}${arrival.day} ${
         lang === 'ar' ? HIJRI_MONTHS_AR[arrival.month - 1] : HIJRI_MONTHS_EN[arrival.month - 1]}`;
       ctx.font = 'bold 11px Georgia, "Noto Naskh Arabic", serif';
       ctx.textAlign = 'center';
@@ -514,8 +514,11 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     for (const battle of state.activeBattles) {
       const seed = PROVINCE_BY_ID.get(battle.provinceId)!;
       const [x, y] = toScreen(seed.lon, seed.lat);
-      ctx.font = '16px Georgia, serif'; ctx.textAlign = 'center';
-      ctx.fillText('⚔', x, y - 16);
+      ctx.strokeStyle = '#f3e5c3'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 7, y - 24); ctx.lineTo(x + 7, y - 10);
+      ctx.moveTo(x + 7, y - 24); ctx.lineTo(x - 7, y - 10);
+      ctx.stroke();
       const bar = (value: number, dy: number, color: string) => {
         ctx.fillStyle = 'rgba(21,19,17,0.85)';
         ctx.fillRect(x - 22, y + dy, 44, 5);

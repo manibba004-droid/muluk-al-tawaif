@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { GameState } from '../engine/types';
 import { exportSave, importSave, type SaveEnvelope } from '../engine/serialization';
-import { hijriDate } from '../engine/simulation';
+import { hijriDate, stateHash } from '../engine/simulation';
 import { FACTION_BY_ID, BOOKMARKS } from '../engine/data/factions';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 
@@ -104,6 +104,9 @@ export function SaveLoadModal({ lang, state, seed, onLoad, onClose }: {
         })}
         {error && <p className="saveError">{error}</p>}
         {notice && <p className="saveNotice">{notice}</p>}
+        <p className="diagnostics">
+          Diagnostics · tick {state.tick} · day {state.totalDays} · hash {stateHash(state).slice(0, 12)}
+        </p>
         <div className="saveFooter">
           <button onClick={download}>{t(lang, 'save.export')}</button>
           <button onClick={() => fileRef.current?.click()}>{t(lang, 'save.import')}</button>

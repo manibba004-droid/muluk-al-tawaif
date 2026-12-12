@@ -2,6 +2,8 @@ import type { HistoricalEvent, EventEffect } from '../engine/events';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 import type { Character } from '../engine/characters';
 import PortraitSvg from './portraits/PortraitSvg';
+import { MedievalIcon } from './icons/MedievalIcons';
+import { playThud } from './audio';
 
 function effectPreview(lang: Lang, effect: EventEffect, courtLabel: (c: string) => string): string | null {
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -37,7 +39,9 @@ export function EventModal({ event, lang, dateLabel, courtLabel, onChoice, chara
     <div className="eventOverlay" role="dialog" aria-modal="true">
       <div className="eventModal">
         <div className="eventBanner" aria-hidden="true">
-          <span>✦ ✦ ✦</span><span>☪</span>
+          <MedievalIcon name="star8" size={15} />
+          <MedievalIcon name="banner" size={17} />
+          <MedievalIcon name="star8" size={15} />
         </div>
         {reacting.length > 0 && (
           <div className="eventPortraits">
@@ -54,7 +58,7 @@ export function EventModal({ event, lang, dateLabel, courtLabel, onChoice, chara
         <p className="eventDesc">{t(lang, event.descKey as StringKey)}</p>
         <div className="eventChoices">
           {event.choices.map((choice, i) => (
-            <button key={i} className="eventChoice" onClick={() => onChoice(i)}
+            <button key={i} className="eventChoice" onClick={() => { playThud(); onChoice(i); }}
               title={t(lang, choice.tooltipKey as StringKey)}>
               <span>{t(lang, choice.labelKey as StringKey)}</span>
               <small>{t(lang, choice.tooltipKey as StringKey)}</small>

@@ -41,7 +41,7 @@ export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint
       <button className="treeNode" onClick={() => setSelectedId(c.id)}>
         {name(c)} ({hijriYear - c.birthYearHijri})
         {c.spouseIds.map((sid) => state.characters[sid]).filter(Boolean)
-          .map((sp) => ` ⚭ ${name(sp!)}`).join('')}
+          .map((sp) => ` · ${name(sp!)}`).join('')}
       </button>
       {getChildren(state.characters, c.id).filter((ch) => ch.alive).map((ch) => renderTree(ch, depth + 1))}
     </div>
@@ -65,7 +65,7 @@ export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint
           ))}
           <input value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder={t(lang, 'searchCharacters')} />
-          <button onClick={onClose}>✕</button>
+          <button onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="dirBody">
           <ul className="charList">

@@ -88,10 +88,10 @@ export function reliefColor(lon: number, lat: number, season: Season): [number, 
   }
   const lush = Math.exp(-(riverDist * riverDist) / 0.2);
   const palettes: Record<Season, { dry: [number, number, number]; lush: [number, number, number] }> = {
-    winter: { dry: [168, 158, 128], lush: [70, 116, 84] },
-    spring: { dry: [186, 166, 102], lush: [52, 142, 66] },
-    summer: { dry: [214, 172, 92], lush: [92, 140, 70] },
-    autumn: { dry: [196, 140, 78], lush: [120, 118, 58] },
+    winter: { dry: [164, 152, 120], lush: [84, 108, 82] },
+    spring: { dry: [182, 160, 104], lush: [86, 124, 74] },
+    summer: { dry: [206, 166, 96], lush: [104, 128, 76] },
+    autumn: { dry: [190, 138, 82], lush: [122, 114, 66] },
   };
   const palette = palettes[season];
   let [r, g, b] = palette.dry;

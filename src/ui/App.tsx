@@ -6,6 +6,8 @@ import { SaveLoadModal, AUTOSAVE_KEY } from './SaveLoadModal';
 import { exportSave } from '../engine/serialization';
 import { currentHijriDate } from '../engine/simulation';
 import { formatGregorian, formatHijri } from '../engine/calendar';
+import { MedievalIcon } from './icons/MedievalIcons';
+import { playClick, setAudioMuted } from './audio';
 import { LIFESTYLES, MAJOR_DECISIONS } from '../engine/lifestyle';
 import { MAA_TYPES, MAA_COST } from '../engine/combat';
 import type { SchemeType } from '../engine/types';
@@ -46,6 +48,7 @@ export default function App() {
   const [showScenario, setShowScenario] = useState(false);
   const [provinceOpen, setProvinceOpen] = useState(false);
   const [showSaveLoad, setShowSaveLoad] = useState(false);
+  const [muted, setMuted] = useState(false);
   // Rolling autosave every 6 in-game months.
   useEffect(() => {
     if (state.tick > 0 && state.tick % 6 === 0) {
@@ -182,7 +185,7 @@ export default function App() {
   const goldDelta = taxIncome + pariasIn - pariasOut - upkeep;
   const fmtDelta = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}${t(lang, 'hud.perMonth')}`;
   const hudResources: HudResource[] = [
-    { id: 'gold', icon: '◉', labelKey: 'hud.dinars', value: `${Math.round(me.treasury)}`,
+    { id: 'gold', icon: 'dinar', labelKey: 'hud.dinars', value: `${Math.round(me.treasury)}`,
       delta: fmtDelta(goldDelta),
       rows: [
         { label: t(lang, 'hud.tax'), value: `+${taxIncome.toFixed(1)}`, tone: 'positive' },
@@ -191,19 +194,19 @@ export default function App() {
         { label: t(lang, 'hud.upkeep'), value: `-${upkeep.toFixed(1)}`, tone: 'negative' },
       ],
       total: fmtDelta(goldDelta) },
-    { id: 'prestige', icon: '♜', labelKey: 'prestige', value: `${Math.round(me.prestige)}`,
+    { id: 'prestige', icon: 'banner', labelKey: 'prestige', value: `${Math.round(me.prestige)}`,
       delta: fmtDelta(me.prestige / 60),
       rows: [{ label: t(lang, 'prestige'), value: `${Math.round(me.prestige)}` }],
       total: fmtDelta(me.prestige / 60) },
-    { id: 'piety', icon: '☪', labelKey: 'hud.piety',
+    { id: 'piety', icon: 'astrolabe', labelKey: 'hud.piety',
       value: `${Math.round(playerDynasty.ruler.legitimacy)}`, delta: fmtDelta(0.4),
       rows: [{ label: t(lang, 'legitimacy'), value: `${Math.round(playerDynasty.ruler.legitimacy)}` }],
       total: fmtDelta(0.4) },
-    { id: 'army', icon: '⚔', labelKey: 'hud.army', value: `${armyStrength}`,
+    { id: 'army', icon: 'scimitars', labelKey: 'hud.army', value: `${armyStrength}`,
       delta: fmtDelta(-upkeep),
       rows: [{ label: t(lang, 'hud.upkeep'), value: `-${upkeep}`, tone: 'negative' }],
       total: fmtDelta(-upkeep) },
-    { id: 'domain', icon: '♟', labelKey: 'hud.domain', value: `${myProvinces.length}`,
+    { id: 'domain', icon: 'citadel', labelKey: 'hud.domain', value: `${myProvinces.length}`,
       delta: fmtDelta(taxIncome),
       rows: [{ label: t(lang, 'hud.tax'), value: `+${taxIncome}`, tone: 'positive' }],
       total: fmtDelta(taxIncome) },
@@ -291,6 +294,9 @@ export default function App() {
       case 'characters': return (<>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
+        <button aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => {
+          setMuted((m) => { setAudioMuted(!m); return !m; });
+        }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
       </>);
       case 'decisions': return (<>
@@ -319,11 +325,14 @@ export default function App() {
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <header className="menuBar">
         <button className="menuBtn" aria-label={t(lang, 'newGame')}
-          onClick={() => setShowScenario((v) => !v)}>☰</button>
+          onClick={() => { playClick(); setShowScenario((v) => !v); }}><MedievalIcon name="menu" size={17} /></button>
         <span className="menuTitle">{t(lang, 'title')}</span>
         <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
+        <button aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => {
+          setMuted((m) => { setAudioMuted(!m); return !m; });
+        }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
       </header>
 
       <main>
@@ -510,7 +519,7 @@ export default function App() {
 
         <div className="mapStage">
           <MapCanvas state={state} lang={lang} selected={selected}
-            onSelect={(id) => { setSelected(id); if (id) setProvinceOpen(true); }} mode={mapMode} />
+            onSelect={(id) => { setSelected(id); if (id) { playClick(); setProvinceOpen(true); } }} mode={mapMode} />
           <HudLayout lang={lang}
             ruler={rulerCharacter}
             rulerAge={rulerAge(playerDynasty.ruler, state.yearCE)}
@@ -533,13 +542,33 @@ export default function App() {
             <h2>{t(lang, 'province')} <button className="drawerClose" onClick={() => setProvinceOpen(false)}>×</button></h2>
             {selSeed && selState ? (
               <dl className="inspect">
+                <div className={`terrainStrip terrain-${selSeed.terrain}`} aria-hidden="true" />
                 <dt>{provinceName(lang, selSeed.id)}</dt>
-                <dd>{t(lang, 'owner')}: {factionName(lang, selState.owner)}</dd>
-                <dd>{t(lang, 'terrain')}: {t(lang, selSeed.terrain)}</dd>
-                <dd>{t(lang, 'fortification')}: {selSeed.fortification}/10</dd>
-                <dd>{t(lang, 'garrison')}: {Math.round(selState.garrison)}</dd>
-                <dd>{t(lang, 'foodStores')}: {Math.round(selState.food)}</dd>
-                <dd>{t(lang, 'wealth')}: {selSeed.wealth}</dd>
+                <dd className="inspectOwner">
+                  <span className="swatch" style={{ background: FACTION_BY_ID.get(selState.owner)?.color }} />
+                  {factionName(lang, selState.owner)}
+                  {state.dynasties[selState.owner] && (
+                    <em> · {lang === 'ar'
+                      ? state.dynasties[selState.owner]!.ruler.nameAr
+                      : state.dynasties[selState.owner]!.ruler.nameEn}</em>
+                  )}
+                </dd>
+                <dd className="statRow" title={t(lang, 'terrain')}>
+                  <MedievalIcon name="astrolabe" size={15} /> {t(lang, selSeed.terrain)}
+                </dd>
+                <dd className="statRow" title={t(lang, 'fortification')}>
+                  <MedievalIcon name="citadel" size={15} /> {selSeed.fortification}/10
+                  <span className="statBar"><span style={{ width: `${selSeed.fortification * 10}%` }} /></span>
+                </dd>
+                <dd className="statRow" title={t(lang, 'garrison')}>
+                  <MedievalIcon name="scimitars" size={15} /> {Math.round(selState.garrison)}
+                </dd>
+                <dd className="statRow" title={t(lang, 'foodStores')}>
+                  <MedievalIcon name="hourglass" size={15} /> {Math.round(selState.food)}
+                </dd>
+                <dd className="statRow" title={t(lang, 'wealth')}>
+                  <MedievalIcon name="dinar" size={15} /> {selSeed.wealth}
+                </dd>
                 {selArmies.map((a) => (
                   <dd key={a.id}>
                     {t(lang, 'armies')}: {factionName(lang, a.faction)} · {t(lang, 'strength')} {a.strength} ·{' '}

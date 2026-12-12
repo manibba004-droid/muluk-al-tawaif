@@ -95,9 +95,9 @@ export function drawTerrain(
   const rand = seeded(0xA17A105);
   // Ocean: antique teal-slate with vignette.
   const ocean = ctx.createRadialGradient(width / 2, height / 2, height * 0.2, width / 2, height / 2, height);
-  ocean.addColorStop(0, '#7d9b96');
-  ocean.addColorStop(0.6, '#5f827c');
-  ocean.addColorStop(1, '#41625e');
+  ocean.addColorStop(0, '#6d8291');
+  ocean.addColorStop(0.6, '#4d6577');
+  ocean.addColorStop(1, '#33495c');
   ctx.fillStyle = ocean;
   ctx.fillRect(0, 0, width, height);
   // Seeded ocean grain.

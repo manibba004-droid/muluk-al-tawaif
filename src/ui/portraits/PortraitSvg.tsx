@@ -143,9 +143,15 @@ export default function PortraitSvg({
         {/* Role emblem (crisp, unblurred) */}
         <g transform="translate(19 80)">
           <circle r="11" fill="#151311" stroke="#c6a15b" strokeWidth="1.8" />
-          <text textAnchor="middle" dy="4" fontSize="11" fill="#e8c766">
-            {commander ? '⚔' : scholar ? '✒' : ruler ? '♜' : '✦'}
-          </text>
+          {commander ? (
+            <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#e8c766" strokeWidth="2.2" strokeLinecap="round" />
+          ) : scholar ? (
+            <path d="M-4 5 C-1 -2 3 -5 6 -6 C4 -1 1 3 -4 5 Z" fill="none" stroke="#e8c766" strokeWidth="1.8" />
+          ) : ruler ? (
+            <path d="M-5 4 L-4 -4 L-1 0 L0 -6 L1 0 L4 -4 L5 4 Z" fill="none" stroke="#e8c766" strokeWidth="1.8" />
+          ) : (
+            <path d="M0 -6 L1.6 -1.6 L6 0 L1.6 1.6 L0 6 L-1.6 1.6 L-6 0 L-1.6 -1.6 Z" fill="#e8c766" />
+          )}
         </g>
         {/* Dynasty CoA corner */}
         <g transform="translate(80 80)">
@@ -153,7 +159,7 @@ export default function PortraitSvg({
             ? <circle r="12" fill={coa.field} stroke="#c6a15b" strokeWidth="2" />
             : <path d="M-10 -11 L10 -11 L10 3 Q10 11 0 13 Q-10 11 -10 3 Z"
                 fill={coa.field} stroke="#c6a15b" strokeWidth="2" />}
-          <text textAnchor="middle" dy="4" fontSize="11" fill={coa.charge}>✦</text>
+          <path d="M0 -6 L1.6 -1.6 L6 0 L1.6 1.6 L0 6 L-1.6 1.6 L-6 0 L-1.6 -1.6 Z" fill={coa.charge} />
         </g>
       </svg>
       {opinion !== undefined && (

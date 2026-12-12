@@ -221,3 +221,64 @@ main { display: block; height: 100vh; width: 100vw; }
   .datePlate { padding: 4px 10px; }
   .datePlate strong { font-size: 13px; }
 }
+
+/* Handcrafted Andalusi art direction: bundled fonts, chamfered brass chrome */
+body, .app { font-family: 'EB Garamond', Georgia, serif; font-variant-numeric: tabular-nums; }
+h1, h2, .menuTitle, .datePlate strong, .panel h2, .hudDrawer header strong,
+.eventModal h2, .inspect dt {
+  font-family: 'Cinzel', 'EB Garamond', serif;
+  font-variant: small-caps; letter-spacing: .12em;
+}
+[dir='rtl'] body, .app[dir='rtl'], [dir='rtl'] h2, [dir='rtl'] .panel h2,
+[dir='rtl'] .datePlate strong, [dir='rtl'] .eventModal h2, [dir='rtl'] .inspect dt {
+  font-family: 'Amiri', serif; letter-spacing: 0; line-height: 1.65;
+  font-variant: normal;
+}
+.resourceBar, .datePlate, .speedPips button, .statRow, .saveSlot p { font-variant-numeric: tabular-nums; }
+.menuBar, .resourceItem, .datePlate, .hudDrawer, .panel, .eventModal,
+.alertPill, .mapModeBar, .iconRail button {
+  border-radius: 0;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px),
+    calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  border: 1px solid #2a241d;
+  outline: 1px solid #9e7e43; outline-offset: -4px;
+  background-color: #141210;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+}
+.iconRail button { clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px); }
+button {
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 rgba(232,199,102,.35), inset 0 -1px 0 rgba(0,0,0,.5);
+  transition: transform .05s ease, background .15s ease;
+}
+button:active:not(:disabled) { transform: translateY(1px); }
+button.primary, .eventChoice {
+  background: linear-gradient(180deg, #7e2a22, #5e1f18);
+  color: #f3e5c3; border: 1px solid #9e7e43;
+  box-shadow: inset 0 1px 0 rgba(255,214,170,.4), 0 2px 6px rgba(0,0,0,.45);
+}
+.eventModal {
+  background-color: #e6dac3; color: #2b1d0e;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+}
+.eventModal h2, .eventDesc { color: #2b1d0e; }
+.eventChoice small { color: #e8dcc4; opacity: .85; }
+.saveModal { background-color: #141210; color: #e8dcc4; }
+.saveModal h2 { color: #e8c766; }
+.diagnostics { font-size: 11.5px; opacity: .6; font-family: monospace; }
+.medievalIcon { vertical-align: -3px; flex: none; }
+.terrainStrip { height: 26px; margin-bottom: 8px; border: 1px solid #9e7e43;
+  background: linear-gradient(180deg, #b8a888, #8a7a52); }
+.terrain-mountains { background: linear-gradient(160deg, #cfc4ae 0 30%, #7d7466 31% 55%, #5d5648 56%); }
+.terrain-hills { background: linear-gradient(160deg, #b3a06e, #7a6c44); }
+.terrain-plains { background: linear-gradient(180deg, #c2a96a, #97824e); }
+.terrain-coast { background: linear-gradient(180deg, #cbb98a 55%, #4d6a72 56%); }
+.terrain-desert { background: linear-gradient(180deg, #d8bd8a, #b08d55); }
+.statRow { display: flex; align-items: center; gap: 8px; }
+.statBar { flex: 1; height: 6px; background: #2a241d; border: 1px solid #9e7e43; }
+.statBar > span { display: block; height: 100%; background: #9e7e43; }
+.inspectOwner em { opacity: .8; font-style: italic; }
+.eventModal { background: #e6dac3 !important; color: #2b1d0e !important; }
+.eventModal .eventDate, .eventModal .eventDesc { color: #4a3820; }
+.mapModeBar button { color: #e8dcc4; background: transparent; }
+.mapModeBar button.active { background: #5e1f18; color: #f3e5c3; }
