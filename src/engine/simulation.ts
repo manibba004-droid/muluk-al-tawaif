@@ -26,6 +26,9 @@ import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyra
 import { activityChoice, activityDayTick, startActivity } from './activities';
 import { enforceSoftCap, expandCourts, seedExtendedFamilies } from './population';
 import { castellansTick, parleyCastellan, seedCastellans } from './castellans';
+import { seedCkTraits } from './traits';
+import { romance, seduce, visitChambers } from './fertility';
+import { nameNewborn, pregnancyDayTick } from './pregnancy';
 import { appointGovernor, dismissGovernor, governorsTick } from './governors';
 import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
 import { provincePopTick, seedProvincePop } from './provincePop';
@@ -137,6 +140,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   seedHoldings(state);
   expandCourts(state);
   seedCastellans(state);
+  seedCkTraits(state);
   return state;
 }
 
@@ -676,6 +680,25 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       householdChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
     case 'parleyCastellan':
       parleyCastellan(s, cmd.holdingId, (k, p) => log(s, k, p)); break;
+    case 'visitChambers': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) visitChambers(s, ruler.id, cmd.partnerId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'seduce': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) seduce(s, ruler.id, cmd.targetId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'romance': {
+      const ruler = Object.values(s.characters).find(
+        (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+      if (ruler) romance(s, ruler.id, cmd.targetId, (k, p) => log(s, k, p));
+      break;
+    }
+    case 'nameNewborn': nameNewborn(s, cmd.childId, cmd.name); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -1017,6 +1040,7 @@ function stepDayInPlace(s: GameState): void {
   if (s.pendingEvent || s.pendingMentalBreak || s.pendingActivityStage) return; // auto-pause
   s.totalDays += 1;
   activityDayTick(s, (key, params) => log(s, key, params));
+  pregnancyDayTick(s, (key, params) => log(s, key, params));
   const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId) ?? BOOKMARKS[0]!;
   const date = gregorianFromTotalDays(bookmark.startYearCE, bookmark.startMonth, s.totalDays);
   s.yearCE = date.year; s.monthCE = date.month; s.dayCE = date.day;

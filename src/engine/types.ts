@@ -124,6 +124,16 @@ export interface GameState {
   households?: Record<string, Household>;
   pendingHousehold?: { kind: 'equity' | 'plea' | 'whisper'; characterId: string } | null;
   castellans?: Record<string, string>;
+  pregnancies?: PregnancyRecord[];
+  lovers?: { a: string; b: string; soulmate: boolean }[];
+  visitCooldowns?: Record<string, number>;
+  pendingBirth?: { childId: string; motherId: string } | null;
+}
+
+export interface PregnancyRecord {
+  id: string; motherId: string; biologicalFatherId: string;
+  presumedFatherId: string; conceivedDay: number; dueDay: number;
+  revealed: boolean; disputedHeritage: boolean;
 }
 
 export interface Household {
@@ -160,7 +170,7 @@ export interface ActiveActivity {
 }
 
 export type SecretType = 'attempted_murder' | 'murderer' | 'diwan_embezzlement'
-  | 'clandestine_parias' | 'heterodox_writings' | 'forged_lineage';
+  | 'clandestine_parias' | 'heterodox_writings' | 'forged_lineage' | 'illicit_liaison' | 'disputed_heritage';
 export interface Secret {
   id: string; ownerId: string; type: SecretType;
   knownBy: string[]; exposed?: boolean; sinceTick: number;
@@ -258,5 +268,9 @@ export type Command =
   | { type: 'divorceWife'; characterId: string }
   | { type: 'householdChoice'; choice: 0 | 1 }
   | { type: 'parleyCastellan'; holdingId: string }
+  | { type: 'visitChambers'; partnerId: string }
+  | { type: 'seduce'; targetId: string }
+  | { type: 'romance'; targetId: string }
+  | { type: 'nameNewborn'; childId: string; name: string }
   | { type: 'buildWork'; provinceId: string;
       work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };

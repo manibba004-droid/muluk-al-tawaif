@@ -10,6 +10,7 @@ import CharacterActionPanel from './CharacterActionPanel';
 import ActivitiesPanel from './ActivitiesPanel';
 import TreasuryDrawer from './TreasuryDrawer';
 import CharacterFinderModal from './CharacterFinderModal';
+import BirthModal from './BirthModal';
 import { produceOf, workCost, zoneOf } from '../engine/agriculture';
 import { HOLDING_BY_ID } from '../engine/data/holdings';
 import { WARSCORE_COST } from '../engine/holdings';
@@ -1244,6 +1245,9 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+      {state.pendingBirth && !showTitle && (
+        <BirthModal state={state} lang={lang} dispatch={dispatch} />
       )}
       {showFinder && !showTitle && (
         <CharacterFinderModal state={state} lang={lang}

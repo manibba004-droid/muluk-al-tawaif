@@ -31,6 +31,7 @@ export interface Character {
   learning: number; // 1..10
   loyalty: number; // 0..100
   traits: RulerTrait[];
+  ckTraits?: string[];
   discipline?: Discipline;
   isClaimant?: boolean;
 }

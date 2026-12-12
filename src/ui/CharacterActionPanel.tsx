@@ -8,6 +8,8 @@ import { hookOn } from '../engine/hooks';
 import { hasJustCause } from '../engine/tyranny';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 import PortraitSvg from './portraits/PortraitSvg';
+import { getSkillBreakdown } from '../engine/skills';
+import { computeFertility } from '../engine/fertility';
 
 interface Props {
   state: GameState; lang: Lang; characterId: string;
@@ -58,6 +60,34 @@ export default function CharacterActionPanel({ state, lang, characterId, onClose
               {character.courtOffice ?? t(lang, 'dossier.none')}</div>
             <div>{character.traits.map((trait) =>
               t(lang, `trait.${trait}` as StringKey)).join(' · ')}</div>
+            <div className="skillRow">
+              {getSkillBreakdown(state, characterId).map((entry) => (
+                <span key={entry.skill} className="skillChip"
+                  title={`${entry.base} + ${entry.traits}`}>
+                  {t(lang, `skill.${entry.skill}` as StringKey)}: {entry.total}
+                </span>
+              ))}
+            </div>
+            <div className="relBadges">
+              {(character.ckTraits ?? []).map((trait) => (
+                <span key={trait} className="relBadge">
+                  {t(lang, `trait.${trait}` as StringKey)}</span>
+              ))}
+              <span className="relBadge">{t(lang, 'fertility.label')}:{' '}
+                {Math.round(computeFertility(state, characterId) * 100)}%</span>
+              {(state.pregnancies ?? []).some((p) => p.motherId === characterId && p.revealed) && (
+                <span className="relBadge">{t(lang, 'trait.pregnant')}</span>)}
+            </div>
+            {character.gender === 'F' && age >= 16 && ruler && ruler.id !== characterId && (
+              <div className="dossierActions">
+                <button onClick={() => dispatch({ type: 'visitChambers', partnerId: characterId })}>
+                  {t(lang, 'action.visit')}</button>
+                <button onClick={() => dispatch({ type: 'seduce', targetId: characterId })}>
+                  {t(lang, 'action.seduce')}</button>
+                <button onClick={() => dispatch({ type: 'romance', targetId: characterId })}>
+                  {t(lang, 'action.romance')}</button>
+              </div>
+            )}
             <div className="relBadges">
               {rel && <span className="relBadge">{t(lang, `rel.${rel}` as StringKey)}</span>}
               {isSpouse && <span className="relBadge">{t(lang, 'rel.spouse')}</span>}
