@@ -1,5 +1,6 @@
 /** CK3 character opinion: deterministic -100..+100 with itemized reasons. */
 import type { GameState } from './types';
+import { hasFeud, relationshipBetween } from './relationships';
 
 export interface OpinionReason { key: string; value: number }
 export interface OpinionBreakdown { total: number; reasons: OpinionReason[] }
@@ -63,6 +64,11 @@ export function getOpinionBreakdown(
     (r.a === observerId && r.b === targetId) || (r.b === observerId && r.a === targetId))) {
     add('opinion.rivalry', -80);
   }
+  const rel = relationshipBetween(state, observerId, targetId);
+  if (rel === 'friend') add('opinion.friend', 35);
+  if (rel === 'rival') add('opinion.rival', -50);
+  if (rel === 'nemesis') add('opinion.nemesis', -80);
+  if (hasFeud(state, observer.dynastyId, target.dynastyId)) add('opinion.feud', -40);
   // Pretender friction.
   if (target.isClaimant && observer.factionId === target.factionId && observer.role === 'ruler') {
     add('opinion.claimant', -35);

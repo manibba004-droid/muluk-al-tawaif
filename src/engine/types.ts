@@ -89,6 +89,37 @@ export interface GameState {
   pariasCooldowns?: Record<string, number>;
   lastCoupTick?: Record<string, number>;
   provinceUpgrades?: Record<string, { irrigation: number; fortification: number; granary: number }>;
+  relationships?: Relationship[];
+  feuds?: DynasticFeud[];
+  hostages?: Hostage[];
+  guardianships?: Guardianship[];
+  education?: Record<string, EducationRecord>;
+  aiPlots?: AiPlot[];
+  pendingProposal?: AiProposal | null;
+  proposalCooldowns?: Record<string, number>;
+  pendingEducation?: { wardId: string; age: number } | null;
+  pendingPlotDiscovery?: { plotId: string } | null;
+}
+
+export type RelationshipType = 'friend' | 'rival' | 'nemesis';
+export interface Relationship { a: string; b: string; type: RelationshipType; sinceTick: number }
+export interface DynasticFeud { a: string; b: string; sinceTick: number; cause: string }
+export interface Hostage {
+  id: string; characterId: string; homeFaction: string; hostFaction: string;
+  sinceTick: number; dilemma?: boolean;
+}
+export interface Guardianship { wardId: string; guardianId: string; sinceTick: number }
+export interface EducationRecord {
+  choices: string[]; dilemmasDone: number[];
+  trait?: { focus: 'martial' | 'stewardship' | 'diplomacy' | 'scholarship'; tier: number };
+}
+export interface AiPlot {
+  id: string; plotterId: string; targetId: string;
+  kind: 'assassinate' | 'sow_dissent'; progress: number; discovered?: boolean;
+}
+export interface AiProposal {
+  kind: 'marriage' | 'alliance' | 'poach';
+  fromFaction: string; proposerId: string; targetId: string; gold: number; tick: number;
 }
 
 export type Command =
@@ -124,4 +155,11 @@ export type Command =
   | { type: 'unlockPerk' }
   | { type: 'enactDecision'; decisionId: string }
   | { type: 'recruitMaa'; maa: MaaType }
-  | { type: 'prisonerAction'; characterId: string; action: 'ransom' | 'execute' | 'release' };
+  | { type: 'prisonerAction'; characterId: string; action: 'ransom' | 'execute' | 'release' }
+  | { type: 'proposeMarriage'; proposerId: string; targetId: string }
+  | { type: 'demandHostage'; fromFaction: string }
+  | { type: 'hostageDecision'; hostageId: string; action: 'release' | 'execute' }
+  | { type: 'assignGuardian'; wardId: string; guardianId: string }
+  | { type: 'educationChoice'; choice: 0 | 1 }
+  | { type: 'proposalResponse'; accept: boolean }
+  | { type: 'plotResponse'; action: 'imprison' | 'expose' | 'guard' };

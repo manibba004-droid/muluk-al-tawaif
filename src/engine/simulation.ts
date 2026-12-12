@@ -15,6 +15,10 @@ import { CHARACTER_PACKS, BOOKMARK_YEAR_HIJRI } from './data/characters/index';
 import { generateAndalusiName } from './onomastics';
 import { addStress, resolveMentalBreak, stressForAction } from './stress';
 import { bribeAgent, schemesTick, startScheme } from './schemes';
+import { relationshipsTick, igniteFeud, rivalDefeated } from './relationships';
+import { demandHostage, hostageDecision, hostageDeters, proposeMarriage } from './diplomacy';
+import { assignGuardian, educationChoice, educationTick } from './education';
+import { aiInitiativesTick, plotResponse, proposalResponse } from './aiInitiatives';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -497,12 +501,30 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
           s.dynasties[s.playerFaction]!.ruler.legitimacy = clamp(
             s.dynasties[s.playerFaction]!.ruler.legitimacy - 8, 0, 100);
           addStress(s, stressForAction(s.dynasties[s.playerFaction]!.ruler.traits, 'execute'));
+          const rulerDynasty = Object.values(s.characters).find(
+            (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler')?.dynastyId;
+          if (rulerDynasty && character.dynastyId) {
+            igniteFeud(s, rulerDynasty, character.dynastyId, 'execution');
+          }
+          rivalDefeated(s, character.id);
         } else character.loyalty = clamp(character.loyalty + 15, 0, 100);
         log(s, 'ev.prisonerAction', { a: s.playerFaction, action: cmd.action,
           rulerEn: character.name.en, rulerAr: character.name.ar });
       }
       break;
     }
+    case 'proposeMarriage':
+      proposeMarriage(s, cmd.proposerId, cmd.targetId, (k, p) => log(s, k, p)); break;
+    case 'demandHostage':
+      demandHostage(s, cmd.fromFaction, (k, p) => log(s, k, p)); break;
+    case 'hostageDecision':
+      hostageDecision(s, cmd.hostageId, cmd.action, (k, p) => log(s, k, p)); break;
+    case 'assignGuardian': assignGuardian(s, cmd.wardId, cmd.guardianId); break;
+    case 'educationChoice': educationChoice(s, cmd.choice); break;
+    case 'proposalResponse':
+      proposalResponse(s, cmd.accept, (k, p) => log(s, k, p)); break;
+    case 'plotResponse':
+      plotResponse(s, cmd.action, (k, p) => log(s, k, p)); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -911,6 +933,9 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
     s.dayCE = 1;
   }
   schemesTick(s, (key, params) => log(s, key, params));
+  relationshipsTick(s);
+  educationTick(s, (key, params) => log(s, key, params));
+  aiInitiativesTick(s, (key, params) => log(s, key, params));
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {
@@ -1353,6 +1378,21 @@ export function warDesire(s: GameState, actor: string, target: string): number {
   const aggression = (def?.aggression ?? 50) / 100;
   const traits = s.dynasties[actor]?.ruler.traits ?? [];
   let score = (ratio - 1.0) * 55 * aggression;
+  if (hostageDeters(s, actor, target)) score -= 200; // rahina deterrence
+  {
+    const actorRuler = Object.values(s.characters).find(
+      (c) => c.alive && c.factionId === actor && c.role === 'ruler');
+    const targetRuler = Object.values(s.characters).find(
+      (c) => c.alive && c.factionId === target && c.role === 'ruler');
+    if (actorRuler && targetRuler) {
+      const rel = (s.relationships ?? []).find((r) =>
+        (r.a === actorRuler.id && r.b === targetRuler.id) ||
+        (r.b === actorRuler.id && r.a === targetRuler.id))?.type;
+      if (rel === 'friend') score -= 120;
+      if (rel === 'rival') score += 18;
+      if (rel === 'nemesis') score += 30;
+    }
+  }
   if (traits.includes('warlike')) score += 14;
   if (traits.includes('greedy')) score += 6;
   if (traits.includes('just') || traits.includes('pious')) score -= 8;

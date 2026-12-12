@@ -2,6 +2,7 @@
 import type { GameState, Scheme, SchemeType } from './types';
 import { getOpinion } from './opinion';
 import { nextRandom } from './rng';
+import { igniteFeud, rivalDefeated, setRelationship } from './relationships';
 
 export const PERSONAL_SCHEMES: SchemeType[] = ['sway', 'befriend'];
 export const HOSTILE_SCHEMES: SchemeType[] = ['assassinate', 'fabricate_claim', 'sow_dissent'];
@@ -85,15 +86,24 @@ function resolveScheme(
       });
       target.loyalty = Math.min(100, target.loyalty + 20);
       break;
-    case 'befriend':
+    case 'befriend': {
       target.loyalty = Math.min(100, target.loyalty + 30);
+      const ruler = Object.values(state.characters).find(
+        (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler');
+      if (ruler) setRelationship(state, ruler.id, target.id, 'friend');
+    }
       if (target.role === 'scholar' && target.factionId !== state.playerFaction) {
         target.factionId = state.playerFaction;
       }
       break;
-    case 'assassinate':
+    case 'assassinate': {
       target.alive = false;
+      const rulerDynasty = Object.values(state.characters).find(
+        (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler')?.dynastyId;
+      if (rulerDynasty && target.dynastyId) igniteFeud(state, rulerDynasty, target.dynastyId, 'assassination');
+      rivalDefeated(state, target.id);
       break;
+    }
     case 'fabricate_claim':
       if (!state.claims.includes(target.locationProvinceId)) {
         state.claims.push(target.locationProvinceId);

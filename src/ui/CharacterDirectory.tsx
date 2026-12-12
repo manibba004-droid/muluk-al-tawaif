@@ -11,7 +11,7 @@ const OFFICES: { id: CourtOffice; key: StringKey }[] = [
   { id: 'poet', key: 'officePoet' }, { id: 'physician', key: 'officePhysician' },
 ];
 
-export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint, onInvite, onClose }: {
+export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint, onInvite, onClose, onSelect }: {
   state: GameState;
   lang: Lang;
   hijriYear: number;
@@ -19,6 +19,7 @@ export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint
   onAppoint: (characterId: string, office: CourtOffice) => void;
   onInvite: (characterId: string) => void;
   onClose: () => void;
+  onSelect?: (characterId: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>('dynasty');
   const [search, setSearch] = useState('');
@@ -71,7 +72,7 @@ export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint
           <ul className="charList">
             {filtered.map((c) => (
               <li key={c.id}>
-                <button className="charRow" onClick={() => setSelectedId(c.id)}>
+                <button className="charRow" onClick={() => { setSelectedId(c.id); onSelect?.(c.id); }}>
                   <PortraitSvg character={c} age={Math.max(0, hijriYear - c.birthYearHijri)}
                     rank={c.role === 'ruler' ? 'ruler' : 'courtier'}
                     opinion={Math.round(c.loyalty - 50)} size={44} />

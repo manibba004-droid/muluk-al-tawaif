@@ -1,0 +1,121 @@
+/** Unified CK3 character dossier + context actions. */
+import type { Command, GameState } from '../engine/types';
+import { getOpinionBreakdown } from '../engine/opinion';
+import { evaluateMarriageOffer, ageOf } from '../engine/diplomacy';
+import { relationshipBetween, hasFeud } from '../engine/relationships';
+import { t, type Lang, type StringKey } from '../i18n/strings';
+import PortraitSvg from './portraits/PortraitSvg';
+
+interface Props {
+  state: GameState; lang: Lang; characterId: string;
+  onClose: () => void;
+  dispatch: (cmd: Command) => void;
+}
+
+export default function CharacterActionPanel({ state, lang, characterId, onClose, dispatch }: Props) {
+  const character = state.characters[characterId];
+  if (!character) return null;
+  const ruler = Object.values(state.characters).find(
+    (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler');
+  const opinion = ruler && ruler.id !== characterId
+    ? getOpinionBreakdown(state, characterId, ruler.id) : null;
+  const rel = ruler ? relationshipBetween(state, ruler.id, characterId) : null;
+  const isSpouse = ruler?.spouseIds.includes(characterId);
+  const isHostage = (state.hostages ?? []).some((h) => h.characterId === characterId);
+  const guardian = (state.guardianships ?? []).find((g) => g.wardId === characterId);
+  const feud = ruler ? hasFeud(state, ruler.dynastyId, character.dynastyId) : false;
+  const marriage = ruler && ruler.id !== characterId
+    ? evaluateMarriageOffer(state, ruler.id, characterId) : null;
+  const isPrisoner = state.prisoners.some((p) => p.characterId === characterId);
+  const age = ageOf(state, characterId);
+  const name = lang === 'ar' ? character.name.ar : character.name.en;
+
+  return (
+    <aside className="hudDrawer dossierPanel" role="dialog" aria-label={t(lang, 'dossier.title')}>
+      <header>
+        <strong>{t(lang, 'dossier.title')}</strong>
+        <button onClick={onClose} aria-label="Close">×</button>
+      </header>
+      <div className="hudDrawerBody">
+        <div className="dossierHead">
+          <PortraitSvg character={character} age={age}
+            rank={character.role === 'ruler' ? 'ruler' : 'courtier'} size={84}
+            opinion={opinion?.total ?? 0} />
+          <div>
+            <strong>{name}</strong>
+            <div>{character.title ? (lang === 'ar' ? character.title.ar : character.title.en) : ''}</div>
+            <div>{t(lang, 'dossier.age')}: {age} · {t(lang, 'dossier.office')}:{' '}
+              {character.courtOffice ?? t(lang, 'dossier.none')}</div>
+            <div>{character.traits.map((trait) =>
+              t(lang, `trait.${trait}` as StringKey)).join(' · ')}</div>
+            <div className="relBadges">
+              {rel && <span className="relBadge">{t(lang, `rel.${rel}` as StringKey)}</span>}
+              {isSpouse && <span className="relBadge">{t(lang, 'rel.spouse')}</span>}
+              {isHostage && <span className="relBadge">{t(lang, 'rel.hostage')}</span>}
+              {guardian && <span className="relBadge">{t(lang, 'rel.guardian')}</span>}
+              {feud && <span className="relBadge feud">{t(lang, 'rel.feud')}</span>}
+            </div>
+          </div>
+        </div>
+        {opinion && (
+          <div className="opinionBreakdown">
+            <strong>{t(lang, 'dossier.opinion')}: {opinion.total > 0 ? '+' : ''}{opinion.total}</strong>
+            {opinion.reasons.map((reason, i) => (
+              <div key={i} className="opinionRow">
+                <span>{t(lang, reason.key as StringKey)}</span>
+                <span>{reason.value > 0 ? '+' : ''}{reason.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {marriage && (
+          <div className="opinionBreakdown">
+            <strong>{t(lang, 'action.marry')} — {t(lang, 'action.acceptance')}:{' '}
+              {marriage.score > 0 ? '+' : ''}{marriage.score}</strong>
+            {marriage.reasons.map((reason, i) => (
+              <div key={i} className="opinionRow">
+                <span>{t(lang, reason.key as StringKey)}</span>
+                <span>{reason.value > 0 ? '+' : ''}{reason.value}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="dossierActions">
+          <button onClick={() => dispatch({ type: 'sendGift', targetId: characterId })}>
+            {t(lang, 'action.gift')}</button>
+          {ruler && ruler.id !== characterId && (
+            <button disabled={!marriage?.accepted}
+              onClick={() => dispatch({ type: 'proposeMarriage', proposerId: ruler.id, targetId: characterId })}>
+              {t(lang, 'action.marry')}</button>
+          )}
+          {age >= 6 && age <= 15 && ruler && (
+            <button onClick={() => dispatch({ type: 'assignGuardian', wardId: characterId, guardianId: ruler.id })}>
+              {t(lang, 'action.guardian')}</button>
+          )}
+          {character.factionId !== state.playerFaction && (
+            <button onClick={() => dispatch({ type: 'demandHostage', fromFaction: character.factionId })}>
+              {t(lang, 'action.hostage')}</button>
+          )}
+          <button onClick={() => dispatch({ type: 'inviteScholar', characterId })}>
+            {t(lang, 'action.invite')}</button>
+          <button onClick={() => dispatch({ type: 'startScheme', scheme: 'sway', targetId: characterId })}>
+            {t(lang, 'action.sway')}</button>
+          <button onClick={() => dispatch({ type: 'startScheme', scheme: 'befriend', targetId: characterId })}>
+            {t(lang, 'action.befriend')}</button>
+          <button onClick={() => dispatch({ type: 'startScheme', scheme: 'assassinate', targetId: characterId })}>
+            {t(lang, 'action.assassinate')}</button>
+          <button onClick={() => dispatch({ type: 'startScheme', scheme: 'sow_dissent', targetId: characterId })}>
+            {t(lang, 'action.dissent')}</button>
+          {isPrisoner && (<>
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId, action: 'ransom' })}>
+              {t(lang, 'action.ransom')}</button>
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId, action: 'release' })}>
+              {t(lang, 'action.release')}</button>
+            <button onClick={() => dispatch({ type: 'prisonerAction', characterId, action: 'execute' })}>
+              {t(lang, 'action.execute')}</button>
+          </>)}
+        </div>
+      </div>
+    </aside>
+  );
+}

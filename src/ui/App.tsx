@@ -6,6 +6,7 @@ import { SaveLoadModal, AUTOSAVE_KEY } from './SaveLoadModal';
 import { exportSave, importSave } from '../engine/serialization';
 import TitleScreen from './TitleScreen';
 import EndgameModal from './EndgameModal';
+import CharacterActionPanel from './CharacterActionPanel';
 import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
 import { formatGregorian, formatHijri } from '../engine/calendar';
@@ -90,6 +91,7 @@ export default function App() {
   const [previewFaction, setPreviewFaction] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
+  const [dossierId, setDossierId] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<MapMode>('political');
   const [showScenario, setShowScenario] = useState(false);
   const [provinceOpen, setProvinceOpen] = useState(false);
@@ -627,7 +629,7 @@ export default function App() {
             onTogglePlay={() => setPlaying((p) => !p)}
             onStep={() => dispatch({ type: 'stepDay' })}
             onSpeed={setSpeed} onMapMode={setMapMode}
-            onOpenCharacters={() => setShowDirectory(true)} />)}
+            onOpenCharacters={() => rulerCharacter && setDossierId(rulerCharacter.id)} />)}
         </div>
 
         <aside className={`panel provinceDrawer ${provinceOpen ? 'open' : ''}`}>
@@ -763,7 +765,8 @@ export default function App() {
           onClose={() => setShowDirectory(false)}
           onAssign={(characterId, armyId) => dispatch({ type: 'assignCommander', characterId, armyId })}
           onAppoint={(characterId, office) => dispatch({ type: 'appointScholar', characterId, office })}
-          onInvite={(characterId) => dispatch({ type: 'inviteScholar', characterId })} />
+          onInvite={(characterId) => dispatch({ type: 'inviteScholar', characterId })}
+          onSelect={(characterId) => { setShowDirectory(false); setDossierId(characterId); }} />
       )}
       {showSaveLoad && (
         <SaveLoadModal lang={lang} state={state} seed={seed}
@@ -803,6 +806,62 @@ export default function App() {
           {state.lastBattle.champions.filter((c) => c.outcome !== 'unharmed').map((c) => (
             <span key={c.characterId}>{lang === 'ar' ? state.characters[c.characterId]?.name.ar : state.characters[c.characterId]?.name.en}: {c.outcome}</span>
           ))}
+        </div>
+      )}
+      {dossierId && state.characters[dossierId] && (
+        <CharacterActionPanel state={state} lang={lang} characterId={dossierId}
+          onClose={() => setDossierId(null)} dispatch={dispatch} />
+      )}
+      {state.pendingProposal && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, `proposal.${state.pendingProposal.kind}` as StringKey)}</h2>
+            <p>{factionName(lang, state.pendingProposal.fromFaction)}
+              {state.pendingProposal.gold ? ` — ${state.pendingProposal.gold}` : ''}</p>
+            <div className="eventChoices">
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'proposalResponse', accept: true })}>
+                <span>{t(lang, 'proposal.accept')}</span></button>
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'proposalResponse', accept: false })}>
+                <span>{t(lang, 'proposal.refuse')}</span></button>
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingEducation && !showTitle && (() => {
+        const age = state.pendingEducation.age;
+        const base = `education.dilemma${age}` as StringKey;
+        return (
+          <div className="eventOverlay" role="dialog" aria-modal="true">
+            <div className="eventModal">
+              <h2>{t(lang, 'education.title')}</h2>
+              <p>{t(lang, base)}</p>
+              <div className="eventChoices">
+                {([0, 1] as const).map((choice) => (
+                  <button key={choice} className="eventChoice"
+                    onClick={() => dispatch({ type: 'educationChoice', choice })}>
+                    <span>{t(lang, `education.dilemma${age}.c${choice}` as StringKey)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {state.pendingPlotDiscovery && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'plot.title')}</h2>
+            <p>{t(lang, 'plot.body')}</p>
+            <div className="eventChoices">
+              {(['imprison', 'expose', 'guard'] as const).map((action) => (
+                <button key={action} className="eventChoice"
+                  onClick={() => dispatch({ type: 'plotResponse', action })}>
+                  <span>{t(lang, `plot.${action}` as StringKey)}</span></button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
       {state.pendingEvent && (() => {

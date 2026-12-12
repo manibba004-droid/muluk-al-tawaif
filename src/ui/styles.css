@@ -424,3 +424,15 @@ button.primary, .eventChoice {
 .beginRow { flex-wrap: nowrap; }
 .beginRow .beginReign { width: auto; flex: 1 1 auto; max-width: 340px; }
 .beginRow button { flex: none; }
+
+.dossierPanel { z-index: 40; }
+.dossierHead { display: flex; gap: 14px; align-items: flex-start; }
+.relBadges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.relBadge {
+  border: 1px solid #9e7e43; color: #e8dcc4; background: #2c2114;
+  padding: 2px 8px; font-size: 12px;
+}
+.relBadge.feud { border-color: #7e2a22; color: #e8a49a; }
+.opinionBreakdown { margin-top: 12px; border-top: 1px solid #9e7e4366; padding-top: 8px; }
+.opinionRow { display: flex; justify-content: space-between; font-size: 13px; }
+.dossierActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
