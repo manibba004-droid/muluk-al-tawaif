@@ -8,6 +8,7 @@ function effectPreview(lang: Lang, effect: EventEffect, courtLabel: (c: string) 
     case 'legitimacyDelta': return `${sign(effect.amount)} ${t(lang, 'legitimacy')}`;
     case 'prestigeDelta': return `${sign(effect.amount)} ${t(lang, 'prestige')}`;
     case 'courtLoyaltyDelta': return `${sign(effect.amount)} ${courtLabel(effect.court)}`;
+    case 'regencyDelta': return `${sign(effect.amount)} ${t(lang, 'regencyControl')}`;
     case 'spawnArmy': return `${lang === 'ar' ? 'جيش' : 'Army'} +${effect.strength}`;
     case 'modifyTribute': return `${sign(effect.amount)} ${lang === 'ar' ? 'جزية/شهر' : 'parias/mo'}`;
     case 'relationDelta': return `${lang === 'ar' ? 'هدنة' : 'Truce'} ${effect.amount} ${lang === 'ar' ? 'شهراً' : 'mo'}`;

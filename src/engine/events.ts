@@ -16,7 +16,11 @@ export type EventEffect =
   | { type: 'modifyTribute'; amount: number }
   | { type: 'relationDelta'; faction: string; amount: number }
   | { type: 'triggerSuccessionCrisis' }
-  | { type: 'transferProvince'; province: string; to?: string };
+  | { type: 'transferProvince'; province: string; to?: string }
+  | { type: 'regencyDelta'; amount: number }
+  | { type: 'marryCharacters'; a: string; b: string }
+  | { type: 'garrisonDelta'; province: string; amount: number }
+  | { type: 'characterLoyaltyDelta'; characterId: string; amount: number };
 
 export interface EventChoice {
   labelKey: string;
@@ -41,6 +45,8 @@ export interface EventTriggers {
   tributeBurdenMin?: number;
   requiredFlags?: string[];
   forbiddenFlags?: string[];
+  /** At least one of these sub-trigger sets must also hold. */
+  anyOf?: EventTriggers[];
 }
 
 export interface HistoricalEvent {
@@ -50,6 +56,8 @@ export interface HistoricalEvent {
   titleKey: string;
   descKey: string;
   triggers: EventTriggers;
+  /** Real CharacterRegistry ids referenced by this event. */
+  characterIds?: string[];
   choices: EventChoice[]; // 2-3
 }
 
@@ -62,7 +70,10 @@ export interface ActiveEvent {
 export function eventEligible(s: GameState, ev: HistoricalEvent): boolean {
   if (!ev.bookmarkIds.includes(s.bookmarkId)) return false;
   if (ev.isUnique && s.triggeredEventIds.includes(ev.id)) return false;
-  const t = ev.triggers;
+  return triggersHold(s, ev.triggers);
+}
+
+function triggersHold(s: GameState, t: EventTriggers): boolean {
   const hijri = hijriYearFromCE(s.yearCE);
   if (t.hijriYearMin !== undefined && hijri < t.hijriYearMin) return false;
   if (t.hijriYearMax !== undefined && hijri > t.hijriYearMax) return false;
@@ -89,6 +100,7 @@ export function eventEligible(s: GameState, ev: HistoricalEvent): boolean {
   }
   for (const flag of t.requiredFlags ?? []) if (!s.flags.includes(flag)) return false;
   for (const flag of t.forbiddenFlags ?? []) if (s.flags.includes(flag)) return false;
+  if (t.anyOf && !t.anyOf.some((sub) => triggersHold(s, sub))) return false;
   return true;
 }
 
@@ -147,6 +159,30 @@ export function applyEventEffects(
       case 'transferProvince': {
         const prov = s.provinces[effect.province];
         if (prov) prov.owner = effect.to ?? s.playerFaction;
+        break;
+      }
+      case 'regencyDelta':
+        s.regencyControl = clamp(s.regencyControl + effect.amount, 0, 100);
+        break;
+      case 'marryCharacters': {
+        const a = s.characters[effect.a];
+        const b = s.characters[effect.b];
+        if (a && b) {
+          if (!a.spouseIds.includes(effect.b)) a.spouseIds.push(effect.b);
+          if (!b.spouseIds.includes(effect.a)) b.spouseIds.push(effect.a);
+          a.loyalty = clamp(a.loyalty + 5, 0, 100);
+          b.loyalty = clamp(b.loyalty + 5, 0, 100);
+        }
+        break;
+      }
+      case 'garrisonDelta': {
+        const prov = s.provinces[effect.province];
+        if (prov) prov.garrison = Math.max(0, prov.garrison + effect.amount);
+        break;
+      }
+      case 'characterLoyaltyDelta': {
+        const character = s.characters[effect.characterId];
+        if (character) character.loyalty = clamp(character.loyalty + effect.amount, 0, 100);
         break;
       }
     }

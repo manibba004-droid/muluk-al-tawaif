@@ -473,7 +473,7 @@ function offerTaa(s: GameState, army: Army): void {
   const maxFood = 40 + (PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3) * 18;
   const weakened = prov.garrison < army.strength * 0.7 || prov.food < maxFood * 0.6;
   if (!weakened) return;
-  const acceptChance = prov.garrison < army.strength * 0.4 ? 1 : 0.75;
+  const acceptChance = s.flags.includes('amnesty_cordoba') || prov.garrison < army.strength * 0.4 ? 1 : 0.75;
   if (nextRandom(s) >= acceptChance) {
     log(s, 'ev.taaRefused', { a: army.faction, province: prov.id });
     return;

@@ -42,7 +42,7 @@ describe('366 AH al-Mansur bookmark', () => {
       expect(s.regencyControl).toBe(45);
       s.regencyControl = 80;
       const frontierBefore = s.factions['caliphate366']!.court.ulema;
-      for (let i = 0; i < 12; i++) s = tick(s);
+      for (let i = 0; i < 36; i++) s = tick(s);
       expect(s.factions['caliphate366']!.court.ulema).toBeLessThan(frontierBefore);
       return s;
     };

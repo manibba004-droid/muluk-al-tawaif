@@ -1,6 +1,8 @@
 import type { EventChoice, EventEffect, HistoricalEvent } from '../events';
+import { EVENTS_300AH } from './events/300ah';
+import { EVENTS_366AH } from './events/366ah';
 
-/** 12 bilingual branching historical events, 3 per bookmark. Labels live in i18n. */
+/** Bilingual branching historical events (24: 3-6 per bookmark). Labels live in i18n. */
 const ev = (
   id: string, bookmarkIds: string[],
   triggers: HistoricalEvent['triggers'],
@@ -209,4 +211,6 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
         ] },
     ],
   },
+  ...EVENTS_300AH,
+  ...EVENTS_366AH,
 ];
