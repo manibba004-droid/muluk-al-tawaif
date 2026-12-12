@@ -9,7 +9,7 @@ import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../engine/data/factions';
 import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
 import {
-  applyCommand, createGame, hijriDate, pariasAmount, provincesOf, stateHash,
+  applyCommand, createGame, hijriDate, pariasAmount, provincesOf,
   hasTruce, inLeague, tributeBetween, isSupplied, caliphateEligible, saifaAvailable,
 } from '../engine/simulation';
 import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
@@ -39,6 +39,8 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [showDirectory, setShowDirectory] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>('political');
+  const [showScenario, setShowScenario] = useState(false);
+  const [provinceOpen, setProvinceOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const found = MAP_MODES.find((m) => m.shortcut === e.key);
@@ -262,37 +264,16 @@ export default function App() {
 
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <header>
-        <div className="titleBlock">
-          <h1>{t(lang, 'title')}</h1>
-          <p>{t(lang, 'subtitle')}</p>
-        </div>
-        <div className="dateBlock">
-          <strong>{t(lang, 'dateAH', { month: monthsAH[hijri.month - 1] ?? '', year: hijri.year })}</strong>
-          <span>{t(lang, 'dateCE', { month: monthsCE[state.monthCE - 1] ?? '', year: state.yearCE })}</span>
-          <span className="hash">{t(lang, 'tick')} {state.tick} · {t(lang, 'hash')} {stateHash(state).slice(0, 10)}</span>
-        </div>
-        <div className="stats">
-          <span>{factionName(lang, state.playerFaction)}</span>
-          <span>{t(lang, 'treasury')}: <b>{Math.round(me.treasury)}</b></span>
-          <span>{t(lang, 'prestige')}: <b>{Math.round(me.prestige)}</b></span>
-          <span>{t(lang, 'provinces')}: <b>{provincesOf(state, state.playerFaction).length}</b></span>
-        </div>
-        <div className="controls">
-          <button onClick={() => setPlaying((p) => !p)}>{playing ? t(lang, 'pause') : t(lang, 'play')}</button>
-          <button onClick={() => dispatch({ type: 'tick' })}>{t(lang, 'step')}</button>
-          <label>{t(lang, 'speed')}
-            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-              <option value={1600}>1×</option><option value={900}>2×</option><option value={400}>4×</option>
-            </select>
-          </label>
-          <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
-        </div>
+      <header className="menuBar">
+        <button className="menuBtn" aria-label={t(lang, 'newGame')}
+          onClick={() => setShowScenario((v) => !v)}>☰</button>
+        <span className="menuTitle">{t(lang, 'title')}</span>
+        <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
       </header>
 
       <main>
-        <aside className="panel">
+        <aside className={`panel scenarioDrawer ${showScenario ? 'open' : ''}`}>
           <section>
             <h2>{t(lang, 'newGame')}</h2>
             <label>{t(lang, 'bookmark')}
@@ -337,6 +318,7 @@ export default function App() {
               setState(createGame(bookmarkId, player, seed));
               setSelected(FACTION_BY_ID.get(player)?.capital ?? null);
               setPlaying(false);
+              setShowScenario(false);
             }}>{t(lang, 'start')}</button>
           </section>
 
@@ -473,7 +455,8 @@ export default function App() {
         </aside>
 
         <div className="mapStage">
-          <MapCanvas state={state} lang={lang} selected={selected} onSelect={setSelected} mode={mapMode} />
+          <MapCanvas state={state} lang={lang} selected={selected}
+            onSelect={(id) => { setSelected(id); if (id) setProvinceOpen(true); }} mode={mapMode} />
           <HudLayout lang={lang}
             ruler={rulerCharacter}
             rulerAge={rulerAge(playerDynasty.ruler, state.yearCE)}
@@ -491,9 +474,9 @@ export default function App() {
             onOpenCharacters={() => setShowDirectory(true)} />
         </div>
 
-        <aside className="panel">
+        <aside className={`panel provinceDrawer ${provinceOpen ? 'open' : ''}`}>
           <section>
-            <h2>{t(lang, 'province')}</h2>
+            <h2>{t(lang, 'province')} <button className="drawerClose" onClick={() => setProvinceOpen(false)}>×</button></h2>
             {selSeed && selState ? (
               <dl className="inspect">
                 <dt>{provinceName(lang, selSeed.id)}</dt>

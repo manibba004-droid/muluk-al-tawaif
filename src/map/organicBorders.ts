@@ -27,7 +27,7 @@ function seededUnit(seed: number, n: number): number {
 }
 
 /** Displace a shared edge into an organic polyline (endpoints fixed). */
-export function displaceEdge(a: [number, number], b: [number, number], levels = 3): [number, number][] {
+export function displaceEdge(a: [number, number], b: [number, number], levels = 4): [number, number][] {
   const seed = hashSeed(edgeKey(a, b));
   // Canonical direction so both neighbors generate identical vertices.
   const flip = key(a) > key(b);
@@ -43,7 +43,7 @@ export function displaceEdge(a: [number, number], b: [number, number], levels = 
       const dx = q[0] - p[0], dy = q[1] - p[1];
       const length = Math.hypot(dx, dy) || 1;
       // Clamp displacement to 18% of segment length: no self-intersection.
-      const offset = (seededUnit(seed, counter++) - 0.5) * 0.36 * length;
+      const offset = (seededUnit(seed, counter++) - 0.5) * 0.44 * length;
       next.push([mx + (-dy / length) * offset, my + (dx / length) * offset]);
       next.push(q);
     }

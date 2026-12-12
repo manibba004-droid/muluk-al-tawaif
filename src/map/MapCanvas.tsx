@@ -94,7 +94,15 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
     };
     const landTest = (lon: number, lat: number) => ORGANIC.some((prov) =>
-      Math.hypot(prov.lon - lon, prov.lat - lat) < 1.15);
+      prov.polygons.some((poly) => poly.some((ring) => {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!;
+          if ((yi > lat) !== (yj > lat) &&
+              lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+      })));
     drawForests(ctx, canvas.width, canvas.height, toCanvas,
       (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)],
       landTest, ORGANIC.map((prov) => [prov.lon, prov.lat] as [number, number]), season);
@@ -368,7 +376,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const centers = Object.fromEntries(ORGANIC.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
       const clusters = realmClusters(owners, ADJACENCY, centers);
       const realmLabels = clusters
-        .filter((c) => c.area >= 2)
+        .filter((c) => c.area >= 3 || view.scale > 105)
         .map((c) => {
           const [x, y] = toScreen(c.center[0], c.center[1]);
           const size = Math.max(11, Math.min(30, 9 + c.area * 1.5));
@@ -568,7 +576,6 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
           <span>{lang === 'ar' ? hoverOwner.nameAr : hoverOwner.nameEn} · {t(lang, hoverSeed.terrain)}</span>
         </div>
       )}
-      <div className="mapHint">{t(lang, 'hint')}</div>
     </div>
   );
 }

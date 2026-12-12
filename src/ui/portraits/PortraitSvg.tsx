@@ -42,8 +42,6 @@ export default function PortraitSvg({
   const hair = gray ? '#b8b0a4' : pick(seed, 4, HAIR);
   const robe = pick(seed, 8, ROBES);
   const faceW = 21 + (seed % 5);
-  const beardStyle = character.gender === 'M' ? seed % 3 : 0;
-  const scar = character.traits.includes('warlike') && seed % 3 === 0;
   const ill = character.traits.includes('cruel') && seed % 4 === 0;
   const commander = character.role === 'commander' || character.assignedArmyId !== undefined;
   const scholar = character.role === 'scholar';
@@ -60,6 +58,14 @@ export default function PortraitSvg({
             <stop offset="100%" stopColor="#151311" />
           </radialGradient>
           <clipPath id={`clip-${uid}`}><circle cx="50" cy="50" r="46" /></clipPath>
+          <radialGradient id={`face-${uid}`} cx="50%" cy="42%" r="62%">
+            <stop offset="0%" stopColor="#d9b98c" stopOpacity="0.95" />
+            <stop offset="55%" stopColor="#8a6a4a" stopOpacity="0.82" />
+            <stop offset="100%" stopColor="#241a10" stopOpacity="0.96" />
+          </radialGradient>
+          <filter id={`blur-${uid}`} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="5.5" />
+          </filter>
         </defs>
         <circle cx="50" cy="50" r="48" fill={`url(#bg-${uid})`} />
         <g clipPath={`url(#clip-${uid})`}>
@@ -88,45 +94,14 @@ export default function PortraitSvg({
           <rect x="44" y="56" width="12" height="14" rx="4" fill={skin} />
           <ellipse cx="50" cy="42" rx={faceW} ry="25" fill={skin} />
           {ill && <ellipse cx="50" cy="46" rx={faceW - 3} ry="19" fill="#9aa578" opacity="0.35" />}
-          {/* Ears */}
-          <circle cx={50 - faceW} cy="44" r="4" fill={skin} />
           <circle cx={50 + faceW} cy="44" r="4" fill={skin} />
-          {/* Eyes / brows / nose / mouth */}
-          <path d="M36 36 Q41 33 46 36" stroke={hair} strokeWidth="2.6" fill="none" strokeLinecap="round" />
-          <path d="M54 36 Q59 33 64 36" stroke={hair} strokeWidth="2.6" fill="none" strokeLinecap="round" />
-          <ellipse cx="41" cy="41" rx="3.2" ry="2.2" fill="#fff" />
-          <ellipse cx="59" cy="41" rx="3.2" ry="2.2" fill="#fff" />
-          <circle cx="41" cy="41" r="1.5" fill="#241708" />
-          <circle cx="59" cy="41" r="1.5" fill="#241708" />
-          <path d="M50 42 L47.5 52 Q50 54.5 52.5 52" stroke="#00000044" strokeWidth="1.8" fill="none" />
-          <path d="M43 59 Q50 62 57 59" stroke="#7a4636" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-          {age >= 45 && (
-            <>
-              <path d="M34 48 Q38 50 42 48 M58 48 Q62 50 66 48" stroke="#00000030" strokeWidth="1.2" fill="none" />
-              <path d="M40 30 Q50 28 60 30" stroke="#00000026" strokeWidth="1.2" fill="none" />
-            </>
-          )}
-          {scar && <path d="M62 34 L57 50" stroke="#a85a4a" strokeWidth="2" strokeLinecap="round" />}
-          {/* Beard / mustache */}
-          {character.gender === 'M' && beardStyle > 0 && (
-            <path d={beardStyle === 1
-              ? 'M32 46 Q34 72 50 76 Q66 72 68 46 Q60 62 50 62 Q40 62 32 46 Z'
-              : 'M36 54 Q50 66 64 54 Q62 70 50 72 Q38 70 36 54 Z'}
-              fill={hair} opacity="0.95" />
-          )}
-          {character.gender === 'M' && beardStyle === 0 && (
-            <path d="M42 56 Q50 60 58 56 Q56 62 50 62 Q44 62 42 56 Z" fill={hair} />
-          )}
+          {/* Faceless veiled silhouette: blurred atmospheric glow only */}
+          <ellipse cx="50" cy="43" rx={faceW - 1} ry="24" fill={`url(#face-${uid})`} filter={`url(#blur-${uid})`} />
           {/* Headwear by era/role/faith */}
           {character.gender === 'F' ? (
             <>
               <path d="M24 52 Q22 16 50 14 Q78 16 76 52 L72 78 Q50 68 28 78 Z" fill={robe} />
-              <ellipse cx="50" cy="42" rx={faceW - 2} ry="23" fill={skin} />
-              <ellipse cx="41" cy="41" rx="3.2" ry="2.2" fill="#fff" />
-              <ellipse cx="59" cy="41" rx="3.2" ry="2.2" fill="#fff" />
-              <circle cx="41" cy="41" r="1.5" fill="#241708" />
-              <circle cx="59" cy="41" r="1.5" fill="#241708" />
-              <path d="M43 59 Q50 62 57 59" stroke="#7a4636" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+              <ellipse cx="50" cy="43" rx={faceW - 3} ry="22" fill={`url(#face-${uid})`} filter={`url(#blur-${uid})`} />
               <path d="M28 26 Q50 16 72 26" stroke="#c6a15b" strokeWidth="3.4" fill="none" />
               <circle cx="50" cy="19" r="3.4" fill="#7a2e4e" stroke="#c6a15b" />
             </>
@@ -165,6 +140,13 @@ export default function PortraitSvg({
             cy={50 + 47 * Math.sin((deg * Math.PI) / 180)}
             r="3" fill="#7a2e4e" stroke="#e8c766" strokeWidth="1" />
         ))}
+        {/* Role emblem (crisp, unblurred) */}
+        <g transform="translate(19 80)">
+          <circle r="11" fill="#151311" stroke="#c6a15b" strokeWidth="1.8" />
+          <text textAnchor="middle" dy="4" fontSize="11" fill="#e8c766">
+            {commander ? '⚔' : scholar ? '✒' : ruler ? '♜' : '✦'}
+          </text>
+        </g>
         {/* Dynasty CoA corner */}
         <g transform="translate(80 80)">
           {coa.shape === 'adarga'

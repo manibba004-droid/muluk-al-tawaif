@@ -168,3 +168,30 @@ header h1 { color: #e8c766; }
 .battleReport { position: fixed; bottom: 18px; inset-inline-start: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 2px; background: rgba(21,19,17,.97); color: #e8dcc0; border: 1.6px solid #c6a15b; border-radius: 6px; padding: 10px 16px; font-size: 13px; max-width: 90vw; }
 [dir="rtl"] .battleReport { transform: translateX(50%); }
 .battleReport strong { color: #e8c766; }
+
+/* Full-bleed CK3 viewport: map 100vw x 100vh, no permanent chrome */
+html, body, #root { height: 100%; }
+.app { height: 100vh; width: 100vw; overflow: hidden; position: relative; background: #151311; }
+main { display: block; height: 100vh; width: 100vw; }
+.mapStage { position: absolute; inset: 0; }
+.mapWrap { position: absolute; inset: 0; min-height: 0; }
+.menuBar { position: fixed; top: 12px; inset-inline-start: 12px; z-index: 20; display: flex; gap: 6px; align-items: center; background: rgba(21,19,17,.92); border: 1.4px solid #c6a15b; border-radius: 6px; padding: 5px 8px; }
+.menuBar .menuTitle { color: #e8c766; font-weight: bold; font-size: 15px; padding-inline: 4px; }
+.menuBar button { background: #2a241d; color: #e8dcc4; border: 1px solid #c6a15b88; border-radius: 4px; padding: 4px 10px; }
+.panel { position: fixed; top: 0; bottom: 0; width: min(340px, 86vw); z-index: 25; background: rgba(21,19,17,.98); color: #e8dcc4; border-inline-end: 1.4px solid #c6a15b; transform: translateX(-110%); transition: transform .28s ease; box-shadow: 0 0 40px rgba(0,0,0,.65); }
+[dir="rtl"] .panel { transform: translateX(110%); }
+.panel.open { transform: translateX(0) !important; }
+.scenarioDrawer { inset-inline-start: 0; }
+.provinceDrawer { inset-inline-end: 0; inset-inline-start: auto; border-inline-end: none; border-inline-start: 1.4px solid #c6a15b; transform: translateX(110%); }
+[dir="rtl"] .provinceDrawer { transform: translateX(-110%); }
+.panel section { background: rgba(42,36,29,.55); border: 1px solid #c6a15b55; outline: none; }
+.panel h2 { color: #c6a15b; }
+.drawerClose { float: inline-end; background: transparent; color: #e8dcc4; border: 1px solid #c6a15b88; border-radius: 3px; }
+/* HUD collision fixes */
+.alertPills { top: 56px; z-index: 8; gap: 8px; }
+.resourceBar { top: 12px; z-index: 9; }
+.rulerCorner { bottom: 16px; inset-inline-start: 16px; }
+.timeCluster { bottom: 16px; inset-inline-end: 16px; }
+.iconRail { top: 96px; }
+.hudDrawer { top: 96px; }
+.mapHint { display: none !important; }

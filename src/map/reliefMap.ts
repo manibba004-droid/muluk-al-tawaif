@@ -76,7 +76,7 @@ export function reliefLighting(lon: number, lat: number): number {
 }
 
 export const SNOWLINE: Record<Season, number> = {
-  winter: 0.72, spring: 0.76, summer: 0.88, autumn: 0.8,
+  winter: 0.80, spring: 0.76, summer: 0.88, autumn: 0.8,
 };
 
 /** Seasonal biome color with normal lighting and snow mask. */
@@ -100,7 +100,9 @@ export function reliefColor(lon: number, lat: number, season: Season): [number, 
   b += (palette.lush[2] - b) * lush;
   const rock = Math.max(0, Math.min(1, (elevation - 0.55) / 0.25));
   r += (126 - r) * rock; g += (110 - g) * rock; b += (94 - b) * rock;
-  const snow = Math.max(0, Math.min(1, (elevation - SNOWLINE[season]) / 0.1));
+  const ridgeNoise = fbm(lon * 9 + 31, lat * 9) * 0.16 + fbm(lon * 22, lat * 22) * 0.08;
+  const snow = Math.max(0, Math.min(1,
+    (elevation + ridgeNoise - 0.13 - SNOWLINE[season]) / 0.035));
   r += (248 - r) * snow; g += (250 - g) * snow; b += (252 - b) * snow;
   const light = reliefLighting(lon, lat);
   return [
