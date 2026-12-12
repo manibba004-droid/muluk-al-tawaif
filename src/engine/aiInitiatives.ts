@@ -90,11 +90,35 @@ export function aiInitiativesTick(
     }
   }
   // Organic secret: clandestine parias correspondence for AI rulers paying tribute
-  if (nextRandom(s) < 0.02) {
+  if (s.tick % 50 === 25) {
     const payer = s.tributes.find((t) => t.untilTick > s.tick && t.payer !== s.playerFaction);
     if (payer) {
       const payerRuler = rulerOf(s, payer.payer);
       if (payerRuler) createSecret(s, payerRuler.id, 'clandestine_parias');
+    }
+  }
+  // --- AI gathering invitations (24-month cooldown) ---
+  const invitationHosts = Object.keys(s.factions).filter((id) =>
+    id !== s.playerFaction && s.factions[id]!.alive &&
+    s.leagues.some((l) =>
+      (l.a === id && l.b === s.playerFaction) ||
+      (l.b === id && l.a === s.playerFaction))).sort();
+  if (!s.pendingInvitation && !s.activeActivity && invitationHosts.length &&
+      s.tick - (s.proposalCooldowns['invitation'] ?? -99) >= 24 &&
+      !(s.wars ?? []).some((w) => w.a === s.playerFaction || w.b === s.playerFaction) &&
+      nextRandom(s) < 0.08) {
+    const hosts = invitationHosts;
+    if (hosts.length) {
+      const fromFaction = hosts[Math.floor(nextRandom(s) * hosts.length)]!;
+      const host = rulerOf(s, fromFaction);
+      if (host) {
+        s.pendingInvitation = {
+          fromFaction, hostId: host.id,
+          kind: nextRandom(s) < 0.5 ? 'majlis' : 'banquet',
+        };
+        s.proposalCooldowns['invitation'] = s.tick;
+        log('ev.aiInvitation', { a: fromFaction });
+      }
     }
   }
   // --- Incoming diplomatic offers (one at a time, cooldown per category) ---

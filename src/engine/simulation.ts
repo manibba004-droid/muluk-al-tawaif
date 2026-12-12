@@ -23,6 +23,7 @@ import { exposeSecret, secretsTick } from './secrets';
 import { blackmailCharacter, grantHook, useHookPayment } from './hooks';
 import { addDread, dreadTick } from './dread';
 import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyranny';
+import { activityChoice, activityDayTick, startActivity } from './activities';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -569,6 +570,39 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       }
       break;
     }
+    case 'startActivity':
+      startActivity(s, cmd.activity, cmd.extravagance, cmd.intent, cmd.targetId,
+        (k, p) => log(s, k, p)); break;
+    case 'activityChoice':
+      activityChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
+    case 'invitationResponse': {
+      const invitation = s.pendingInvitation;
+      s.pendingInvitation = null;
+      if (invitation) {
+        if (cmd.accept) {
+          const ruler = Object.values(s.characters).find(
+            (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+          if (ruler && !s.activeActivity) {
+            s.activeActivity = {
+              type: invitation.kind, extravagance: 'modest', intent: 'befriend',
+              guestIds: [invitation.hostId], targetId: invitation.hostId,
+              stage: 0, day: 0, totalDays: 20, hostId: ruler.id, guestChain: true,
+            };
+          }
+          log(s, 'ev.invitationAccepted', { a: invitation.fromFaction });
+        } else {
+          s.opinionModifiers.push({
+            observerId: invitation.hostId,
+            targetId: Object.values(s.characters).find(
+              (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler')?.id ?? invitation.hostId,
+            key: 'opinion.declinedInvitation', value: -8,
+            sinceTick: s.tick, untilTick: s.tick + 60,
+          });
+          log(s, 'ev.invitationDeclined', { a: invitation.fromFaction });
+        }
+      }
+      break;
+    }
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -907,8 +941,9 @@ function finalizeBattle(s: GameState, battle: (typeof s.activeBattles)[number]):
 
 /** One CK3 day: marches, battles, sieges; monthly/yearly pulses on schedule. */
 function stepDayInPlace(s: GameState): void {
-  if (s.pendingEvent || s.pendingMentalBreak) return; // auto-pause
+  if (s.pendingEvent || s.pendingMentalBreak || s.pendingActivityStage) return; // auto-pause
   s.totalDays += 1;
+  activityDayTick(s, (key, params) => log(s, key, params));
   const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId) ?? BOOKMARKS[0]!;
   const date = gregorianFromTotalDays(bookmark.startYearCE, bookmark.startMonth, s.totalDays);
   s.yearCE = date.year; s.monthCE = date.month; s.dayCE = date.day;

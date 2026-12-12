@@ -7,6 +7,7 @@ import { exportSave, importSave } from '../engine/serialization';
 import TitleScreen from './TitleScreen';
 import EndgameModal from './EndgameModal';
 import CharacterActionPanel from './CharacterActionPanel';
+import ActivitiesPanel from './ActivitiesPanel';
 import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
 import { formatGregorian, formatHijri } from '../engine/calendar';
@@ -446,6 +447,7 @@ export default function App() {
         {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
       </>);
       case 'decisions': return (<>
+        <ActivitiesPanel state={state} lang={lang} dispatch={dispatch} />
         {LIFESTYLES.map((lifestyle) => (
           <p key={lifestyle}>
             <button className={state.lifestyle === lifestyle ? 'active' : ''}
@@ -945,6 +947,56 @@ export default function App() {
           </div>
         </div>
       )}
+      {state.activeActivity && !showTitle && (
+        <div className="activityBadge">
+          {t(lang, `activity.${state.activeActivity.type}` as StringKey)}
+          {' — '}{t(lang, 'activity.day')} {state.activeActivity.day}/{state.activeActivity.totalDays}
+        </div>
+      )}
+      {state.pendingInvitation && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'invitation.title')}</h2>
+            <p>{factionName(lang, state.pendingInvitation.fromFaction)} — {t(lang, 'invitation.body')}</p>
+            <div className="eventChoices">
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'invitationResponse', accept: true })}>
+                <span>{t(lang, 'invitation.attend')}</span></button>
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'invitationResponse', accept: false })}>
+                <span>{t(lang, 'invitation.decline')}</span></button>
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingActivityStage && state.activeActivity && !showTitle && (() => {
+        const act = state.activeActivity;
+        const stage = state.pendingActivityStage.stage;
+        const ambush = state.pendingActivityStage.variant === 99;
+        const base = ambush ? 'activity.stage.hunt.ambush'
+          : `activity.stage.${act.type}.${stage}`;
+        const guest = act.targetId ? state.characters[act.targetId] : undefined;
+        return (
+          <div className="eventOverlay" role="dialog" aria-modal="true">
+            <div className="eventModal">
+              <h2>{t(lang, `activity.${act.type}` as StringKey)}</h2>
+              {rulerCharacter && guest && (
+                <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}
+                  {' · '}{lang === 'ar' ? guest.name.ar : guest.name.en}</p>
+              )}
+              <p>{t(lang, base as StringKey)}</p>
+              <div className="eventChoices">
+                {([0, 1] as const).map((choice) => (
+                  <button key={choice} className="eventChoice"
+                    onClick={() => dispatch({ type: 'activityChoice', choice })}>
+                    <span>{t(lang, `${base}.c${choice}` as StringKey)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
         return ev ? (

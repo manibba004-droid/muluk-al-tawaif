@@ -33,10 +33,13 @@ export function seedSecrets(s: GameState): void {
   const courtiers = Object.values(s.characters)
     .filter((c) => c.alive && c.factionId !== s.playerFaction)
     .sort((a, b) => a.id.localeCompare(b.id));
+  // Hash-based seeding: does not perturb the simulation PRNG stream.
   let seeded = 0;
   for (const courtier of courtiers) {
     if (seeded >= 8) break;
-    if (nextRandom(s) < 0.12) {
+    let hash = 0;
+    for (const ch of courtier.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    if (hash % 8 === 0) {
       createSecret(s, courtier.id, types[seeded % types.length]!);
       seeded += 1;
     }

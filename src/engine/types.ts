@@ -107,6 +107,19 @@ export interface GameState {
   justCause?: string[];
   pendingBlackmail?: { fromId: string; secretId: string } | null;
   pendingSecretDiscovery?: { secretId: string } | null;
+  activeActivity?: ActiveActivity | null;
+  activityCooldowns?: Record<string, number>;
+  pendingActivityStage?: { stage: number; variant: number } | null;
+  pendingInvitation?: { fromFaction: string; hostId: string; kind: ActivityType } | null;
+}
+
+export type ActivityType = 'majlis' | 'hunt' | 'banquet';
+export type ActivityIntent = 'shed_stress' | 'befriend' | 'fish_secrets' | 'court_loyalty';
+export interface ActiveActivity {
+  type: ActivityType; extravagance: 'modest' | 'splendid';
+  intent: ActivityIntent; guestIds: string[]; targetId?: string;
+  stage: number; day: number; totalDays: number; hostId: string;
+  guestChain?: boolean;
 }
 
 export type SecretType = 'attempted_murder' | 'murderer' | 'diwan_embezzlement'
@@ -188,4 +201,8 @@ export type Command =
   | { type: 'useHookPayment'; targetId: string }
   | { type: 'imprisonCharacter'; characterId: string }
   | { type: 'blackmailResponse'; action: 'yield' | 'pay' | 'refuse' }
-  | { type: 'dismissSecretDiscovery' };
+  | { type: 'dismissSecretDiscovery' }
+  | { type: 'startActivity'; activity: ActivityType;
+      extravagance: 'modest' | 'splendid'; intent: ActivityIntent; targetId?: string }
+  | { type: 'activityChoice'; choice: 0 | 1 }
+  | { type: 'invitationResponse'; accept: boolean };

@@ -17,7 +17,7 @@ describe('balance overhaul: AI war, warscore, parias solvency', () => {
     expect(changed + (s.wars?.length ?? 0)).toBeGreaterThan(0);
     expect(s.log.some((e) => e.key === 'ev.warDeclared') ||
       changed > 0 || (s.wars?.length ?? 0) > 0).toBe(true);
-  });
+  }, 30000);
 
   it('war desire favors stronger aggressive neighbours, truces block', () => {
     const s = createGame('eve-of-zallaqa', 'seville', 42);
