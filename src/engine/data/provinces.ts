@@ -1,0 +1,65 @@
+export type Terrain = 'plains' | 'hills' | 'mountains' | 'coast' | 'desert';
+export interface ProvinceSeed {
+  id: string; nameEn: string; nameAr: string; lon: number; lat: number;
+  terrain: Terrain; fortification: number; wealth: number; manpower: number;
+}
+// Deterministic historical seed points: Taifa capitals, Christian strongholds, Maghreb ports.
+const p = (id: string, nameEn: string, nameAr: string, lon: number, lat: number, terrain: Terrain, fortification: number, wealth: number, manpower: number): ProvinceSeed =>
+  ({ id, nameEn, nameAr, lon, lat, terrain, fortification, wealth, manpower });
+
+export const PROVINCE_SEEDS: ProvinceSeed[] = [
+  p('galicia','Galicia','جليقية',-8.54,42.88,'hills',3,5,5),
+  p('asturias','Asturias','أشتوريش',-5.85,43.36,'mountains',4,4,5),
+  p('leon','León','ليون',-5.57,42.60,'plains',5,7,8),
+  p('zamora','Zamora','سمورة',-5.74,41.50,'plains',5,6,6),
+  p('porto','Porto','بورتو',-8.61,41.16,'coast',3,5,5),
+  p('coimbra','Coimbra','قلمريّة',-8.43,40.20,'hills',4,6,6),
+  p('salamanca','Salamanca','سلامنكا',-5.66,40.97,'plains',3,5,6),
+  p('castile','Burgos (Castile)','برغش (قشتالة)',-3.70,42.34,'hills',5,7,9),
+  p('navarre','Pamplona (Navarre)','بنبلونة (نافارا)',-1.64,42.81,'mountains',5,5,7),
+  p('aragon','Huesca (Aragon)','وشقة (أراغون)',-0.41,42.14,'hills',4,5,7),
+  p('catalonia','Barcelona','برشلونة',2.17,41.38,'coast',5,8,7),
+  p('soria','Soria','صوريا',-2.47,41.76,'mountains',4,4,5),
+  p('segovia','Segovia','شقوبية',-4.11,40.95,'mountains',4,5,6),
+  p('madrid','Mayrit (Madrid)','مجريط',-3.70,40.42,'plains',4,5,6),
+  p('guadalajara','Guadalajara','وادي الحجارة',-3.17,40.63,'hills',4,5,6),
+  p('zaragoza','Zaragoza','سرقسطة',-0.88,41.65,'plains',6,9,9),
+  p('lleida','Lleida','لاردة',0.62,41.61,'plains',5,6,6),
+  p('tortosa','Tortosa','طرطوشة',0.52,40.81,'coast',5,6,6),
+  p('teruel','Teruel','ترويل',-1.11,40.35,'mountains',4,4,5),
+  p('cuenca','Cuenca','قونكة',-2.13,40.07,'mountains',4,4,5),
+  p('toledo','Toledo','طليطلة',-4.02,39.86,'hills',7,10,10),
+  p('plasencia','Plasencia','بلاسنثيا',-6.09,40.03,'hills',3,4,5),
+  p('lisbon','Lisbon','الأشبونة',-9.14,38.72,'coast',5,8,7),
+  p('badajoz','Badajoz','بطليوس',-6.97,38.88,'plains',6,8,8),
+  p('merida','Mérida','ماردة',-6.34,38.92,'plains',4,5,6),
+  p('valencia','Valencia','بلنسية',-0.38,39.47,'coast',6,10,9),
+  p('chinchilla','Chinchilla','جنجالة',-1.86,38.92,'hills',4,5,6),
+  p('murcia','Murcia','مرسية',-1.13,37.99,'plains',5,8,8),
+  p('jaen','Jaén','جيّان',-3.79,37.77,'mountains',6,7,8),
+  p('cordoba','Córdoba','قرطبة',-4.77,37.88,'plains',7,11,10),
+  p('seville','Seville','إشبيلية',-5.99,37.39,'plains',7,12,11),
+  p('huelva','Huelva','ولبة',-6.95,37.26,'coast',3,5,5),
+  p('silves','Silves','شلب',-8.44,37.19,'hills',4,6,6),
+  p('cadiz','Cádiz','قادس',-6.29,36.53,'coast',4,6,6),
+  p('algeciras','Algeciras','الجزيرة الخضراء',-5.45,36.13,'coast',5,6,7),
+  p('ronda','Ronda','رندة',-5.16,36.74,'mountains',6,5,6),
+  p('malaga','Málaga','مالقة',-4.42,36.72,'coast',6,8,8),
+  p('granada','Granada','غرناطة',-3.60,37.18,'mountains',7,9,10),
+  p('almeria','Almería','المرية',-2.46,36.84,'coast',6,9,8),
+  p('tangier','Tangier','طنجة',-5.81,35.78,'coast',5,7,8),
+  p('ceuta','Ceuta','سبتة',-5.35,35.89,'coast',6,7,7),
+  p('rif','Rif','الريف',-5.26,35.17,'mountains',4,4,7),
+  p('sale','Salé','سلا',-6.84,34.02,'coast',4,6,7),
+  p('meknes','Meknes','مكناس',-5.55,33.89,'plains',4,6,8),
+  p('fez','Fez','فاس',-5.00,34.03,'hills',6,9,10),
+  p('melilla','Melilla','مليلية',-2.94,35.29,'coast',4,5,6),
+  p('oujda','Oujda','وجدة',-1.91,34.68,'plains',3,4,6),
+  p('tlemcen','Tlemcen','تلمسان',-1.31,34.88,'hills',5,7,8),
+  p('oran','Oran','وهران',-0.64,35.70,'coast',4,6,7),
+  p('algiers','Algiers','الجزائر',3.06,36.75,'coast',5,8,8),
+  p('bejaia','Béjaïa','بجاية',4.90,36.75,'coast',5,7,7),
+  p('laghouat','Laghouat','الأغواط',2.87,33.80,'desert',2,3,5),
+  p('balearics','Balearics','جزر البليار',2.65,39.57,'coast',5,7,6),
+];
+export const PROVINCE_BY_ID: ReadonlyMap<string, ProvinceSeed> = new Map(PROVINCE_SEEDS.map((s) => [s.id, s]));

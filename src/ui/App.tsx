@@ -1,0 +1,252 @@
+import { useEffect, useMemo, useState } from 'react';
+import MapCanvas from '../map/MapCanvas';
+import { BOOKMARKS, FACTION_BY_ID } from '../engine/data/factions';
+import { PROVINCE_BY_ID } from '../engine/data/provinces';
+import { ADJACENCY } from '../engine/mapData';
+import {
+  applyCommand, createGame, hijriDate, pariasAmount, provincesOf, stateHash,
+  hasTruce, inLeague, tributeBetween, isSupplied,
+} from '../engine/simulation';
+import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
+import { t, type Lang, type StringKey } from '../i18n/strings';
+
+const factionName = (lang: Lang, id: string) => {
+  const f = FACTION_BY_ID.get(id);
+  return f ? (lang === 'ar' ? `${f.nameAr} (${f.dynastyAr})` : `${f.nameEn} (${f.dynastyEn})`) : id;
+};
+const provinceName = (lang: Lang, id: string) => {
+  const p = PROVINCE_BY_ID.get(id);
+  return p ? (lang === 'ar' ? p.nameAr : p.nameEn) : id;
+};
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>('en');
+  const [bookmarkId, setBookmarkId] = useState(BOOKMARKS[0]!.id);
+  const [player, setPlayer] = useState('seville');
+  const [seed, setSeed] = useState('zallaqa-1086');
+  const [state, setState] = useState<GameState>(() => createGame(BOOKMARKS[0]!.id, 'seville', 'zallaqa-1086'));
+  const [selected, setSelected] = useState<string | null>('seville');
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(900);
+
+  const dispatch = (cmd: Command) => setState((s) => applyCommand(s, cmd));
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => dispatch({ type: 'tick' }), speed);
+    return () => window.clearInterval(id);
+  }, [playing, speed]);
+
+  const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
+  const me = state.factions[state.playerFaction]!;
+  const hijri = hijriDate(state.yearCE, state.monthCE);
+  const monthsCE = t(lang, 'monthsCE').split('|');
+  const monthsAH = t(lang, 'monthsAH').split('|');
+  const neighbours = useMemo(() => {
+    const out = new Set<string>();
+    for (const pid of provincesOf(state, state.playerFaction)) {
+      for (const e of ADJACENCY[pid] ?? []) {
+        const owner = state.provinces[e.to]!.owner;
+        if (owner !== state.playerFaction) out.add(owner);
+      }
+    }
+    return [...out].sort();
+  }, [state]);
+
+  const selSeed = selected ? PROVINCE_BY_ID.get(selected) : undefined;
+  const selState = selected ? state.provinces[selected] : undefined;
+  const selArmies = selected ? state.armies.filter((a) => a.province === selected) : [];
+  const marchable = selected
+    ? state.armies.filter((a) => a.faction === state.playerFaction && a.province !== selected &&
+        (ADJACENCY[a.province] ?? []).some((e) => e.to === selected))
+        .sort((a, b) => b.strength - a.strength)[0]
+    : undefined;
+
+  const eventText = (key: string, params: Record<string, string | number>): string => {
+    const resolved: Record<string, string | number> = { ...params };
+    if (typeof params.a === 'string') resolved.a = factionName(lang, params.a);
+    if (typeof params.b === 'string') resolved.b = factionName(lang, params.b);
+    if (typeof params.province === 'string') resolved.province = provinceName(lang, params.province);
+    if (typeof params.faction === 'string') resolved.faction = t(lang, params.faction as StringKey);
+    return t(lang, key as StringKey, resolved);
+  };
+
+  return (
+    <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+      <header>
+        <div className="titleBlock">
+          <h1>{t(lang, 'title')}</h1>
+          <p>{t(lang, 'subtitle')}</p>
+        </div>
+        <div className="dateBlock">
+          <strong>{t(lang, 'dateAH', { month: monthsAH[hijri.month - 1] ?? '', year: hijri.year })}</strong>
+          <span>{t(lang, 'dateCE', { month: monthsCE[state.monthCE - 1] ?? '', year: state.yearCE })}</span>
+          <span className="hash">{t(lang, 'tick')} {state.tick} · {t(lang, 'hash')} {stateHash(state).slice(0, 10)}</span>
+        </div>
+        <div className="stats">
+          <span>{factionName(lang, state.playerFaction)}</span>
+          <span>{t(lang, 'treasury')}: <b>{Math.round(me.treasury)}</b></span>
+          <span>{t(lang, 'prestige')}: <b>{Math.round(me.prestige)}</b></span>
+          <span>{t(lang, 'provinces')}: <b>{provincesOf(state, state.playerFaction).length}</b></span>
+        </div>
+        <div className="controls">
+          <button onClick={() => setPlaying((p) => !p)}>{playing ? t(lang, 'pause') : t(lang, 'play')}</button>
+          <button onClick={() => dispatch({ type: 'tick' })}>{t(lang, 'step')}</button>
+          <label>{t(lang, 'speed')}
+            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+              <option value={1600}>1×</option><option value={900}>2×</option><option value={400}>4×</option>
+            </select>
+          </label>
+          <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
+        </div>
+      </header>
+
+      <main>
+        <aside className="panel">
+          <section>
+            <h2>{t(lang, 'newGame')}</h2>
+            <label>{t(lang, 'bookmark')}
+              <select value={bookmarkId} onChange={(e) => {
+                setBookmarkId(e.target.value);
+                const b = BOOKMARKS.find((x) => x.id === e.target.value)!;
+                if (!b.playable.includes(player)) setPlayer(b.playable[0]!);
+              }}>
+                {BOOKMARKS.map((b) => <option key={b.id} value={b.id}>{lang === 'ar' ? b.nameAr : b.nameEn}</option>)}
+              </select>
+            </label>
+            <p className="desc">{lang === 'ar' ? bookmark.descAr : bookmark.descEn}</p>
+            <label>{t(lang, 'playAs')}
+              <select value={player} onChange={(e) => setPlayer(e.target.value)}>
+                {bookmark.playable.map((id) => <option key={id} value={id}>{factionName(lang, id)}</option>)}
+              </select>
+            </label>
+            <label>{t(lang, 'seed')}<input value={seed} onChange={(e) => setSeed(e.target.value)} /></label>
+            <button className="primary" onClick={() => {
+              setState(createGame(bookmarkId, player, seed));
+              setSelected(FACTION_BY_ID.get(player)?.capital ?? null);
+              setPlaying(false);
+            }}>{t(lang, 'start')}</button>
+          </section>
+
+          <section>
+            <h2>{t(lang, 'court')}</h2>
+            {COURT_FACTIONS.map((court) => (
+              <div key={court} className="courtRow">
+                <span>{t(lang, court)}</span>
+                <div className="bar"><div style={{ width: `${me.court[court]}%` }} className={me.court[court] < 25 ? 'danger' : ''} /></div>
+                <b>{Math.round(me.court[court])}</b>
+                <button disabled={me.treasury < 40} onClick={() => dispatch({ type: 'appease', faction: state.playerFaction, court })}>
+                  {t(lang, 'appease')}
+                </button>
+              </div>
+            ))}
+            <div className="taxRow">
+              <span>{t(lang, 'taxRate')}</span>
+              {(['low', 'normal', 'high'] as const).map((label, i) => (
+                <button key={label} className={me.taxRate === i ? 'active' : ''}
+                  onClick={() => dispatch({ type: 'setTax', faction: state.playerFaction, taxRate: i as 0 | 1 | 2 })}>
+                  {t(lang, label)}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h2>{t(lang, 'diplomacy')}</h2>
+            {neighbours.map((n) => {
+              const trib = tributeBetween(state, state.playerFaction, n);
+              return (
+                <div key={n} className="diploRow">
+                  <span className="swatch" style={{ background: FACTION_BY_ID.get(n)?.color }} />
+                  <span className="diploName">{factionName(lang, n)}</span>
+                  {trib && <em>{t(lang, 'tribute')} {trib.amount}{t(lang, 'perMonth')}</em>}
+                  {inLeague(state, state.playerFaction, n) && <em>{t(lang, 'league')}</em>}
+                  {!trib && hasTruce(state, state.playerFaction, n) && <em>{t(lang, 'truceUntil')}</em>}
+                  <button disabled={!!trib} onClick={() => dispatch({ type: 'offerParias', from: state.playerFaction, to: n })}>
+                    {t(lang, 'offerParias', { faction: factionName(lang, n), amount: pariasAmount(state, state.playerFaction, n) })}
+                  </button>
+                  <button disabled={inLeague(state, state.playerFaction, n)}
+                    onClick={() => dispatch({ type: 'formLeague', from: state.playerFaction, to: n })}>
+                    {t(lang, 'formLeague', { faction: factionName(lang, n) })}
+                  </button>
+                </div>
+              );
+            })}
+            {bookmark.almoravidDecision && state.playerFaction !== 'almoravids' && (
+              <div className="almoravidBox">
+                {state.almoravid
+                  ? <p>{t(lang, 'almoravidsCalled')}</p>
+                  : <>
+                      <p>{t(lang, 'almoravidWarn')}</p>
+                      <button className="primary" onClick={() => dispatch({ type: 'callAlmoravids', faction: state.playerFaction })}>
+                        {t(lang, 'callAlmoravids')}
+                      </button>
+                    </>}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h2>{t(lang, 'mercenaries')}</h2>
+            {state.mercenaries.filter((m) => m.employer === state.playerFaction).length === 0 && <p className="desc">{t(lang, 'noMercs')}</p>}
+            {state.mercenaries.filter((m) => m.employer === state.playerFaction).map((m) => (
+              <p key={m.id}>{t(lang, 'mercCompany', { captain: m.captain, strength: m.strength, wage: m.wage })}</p>
+            ))}
+            <button disabled={me.treasury < 120} onClick={() => dispatch({ type: 'hireMercenaries', faction: state.playerFaction })}>
+              {t(lang, 'hireMercs')}
+            </button>
+          </section>
+        </aside>
+
+        <MapCanvas state={state} lang={lang} selected={selected} onSelect={setSelected} />
+
+        <aside className="panel">
+          <section>
+            <h2>{t(lang, 'province')}</h2>
+            {selSeed && selState ? (
+              <dl className="inspect">
+                <dt>{provinceName(lang, selSeed.id)}</dt>
+                <dd>{t(lang, 'owner')}: {factionName(lang, selState.owner)}</dd>
+                <dd>{t(lang, 'terrain')}: {t(lang, selSeed.terrain)}</dd>
+                <dd>{t(lang, 'fortification')}: {selSeed.fortification}/10</dd>
+                <dd>{t(lang, 'garrison')}: {Math.round(selState.garrison)}</dd>
+                <dd>{t(lang, 'foodStores')}: {Math.round(selState.food)}</dd>
+                <dd>{t(lang, 'wealth')}: {selSeed.wealth}</dd>
+                {selArmies.map((a) => (
+                  <dd key={a.id}>
+                    {t(lang, 'armies')}: {factionName(lang, a.faction)} · {t(lang, 'strength')} {a.strength} ·{' '}
+                    {t(lang, 'supply')}: {isSupplied(state, a) ? t(lang, 'supplied') : t(lang, 'cutOff')}
+                    {a.besieging ? ` · ${t(lang, 'besieging')}` : ''}
+                  </dd>
+                ))}
+                <dd className="edges">
+                  {(ADJACENCY[selSeed.id] ?? []).map((e) => (
+                    <button key={e.to} onClick={() => setSelected(e.to)}>
+                      {provinceName(lang, e.to)} ({t(lang, e.kind)})
+                    </button>
+                  ))}
+                </dd>
+              </dl>
+            ) : <p className="desc">{t(lang, 'selectProvince')}</p>}
+            {marchable && selected && (
+              <button className="primary" onClick={() => dispatch({ type: 'moveArmy', armyId: marchable.id, target: selected })}>
+                {t(lang, 'moveArmyHere')} ({marchable.strength})
+              </button>
+            )}
+          </section>
+          <section className="chronicle">
+            <h2>{t(lang, 'chronicle')}</h2>
+            <ul>
+              {[...state.log].reverse().slice(0, 40).map((e, i) => (
+                <li key={`${e.tick}-${i}`}>{eventText(e.key, e.params)}</li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </main>
+    </div>
+  );
+}

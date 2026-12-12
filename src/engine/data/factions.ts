@@ -1,0 +1,84 @@
+export type FactionKind = 'taifa' | 'christian' | 'maghreb';
+export interface FactionDef {
+  id: string; nameEn: string; nameAr: string; dynastyEn: string; dynastyAr: string;
+  color: string; kind: FactionKind; capital: string; treasury: number; prestige: number; aggression: number;
+}
+const f = (id: string, nameEn: string, nameAr: string, dynastyEn: string, dynastyAr: string, color: string, kind: FactionKind, capital: string, treasury: number, prestige: number, aggression: number): FactionDef =>
+  ({ id, nameEn, nameAr, dynastyEn, dynastyAr, color, kind, capital, treasury, prestige, aggression });
+
+export const FACTIONS: FactionDef[] = [
+  f('seville','Seville','إشبيلية','Abbadids','بنو عباد','#8c3b2e','taifa','seville',420,62,72),
+  f('cordoba','Córdoba','قرطبة','Jahwarids','بنو جهور','#b5893c','taifa','cordoba',300,58,38),
+  f('toledo','Toledo','طليطلة','Dhunnunids','بنو ذي النون','#5d6e8c','taifa','toledo',380,55,55),
+  f('zaragoza','Zaragoza','سرقسطة','Tujibids / Hudids','بنو تجيب / بنو هود','#4f7a5a','taifa','zaragoza',360,56,60),
+  f('granada','Granada','غرناطة','Zirids','بنو زيري','#6b4f8c','taifa','granada',320,54,58),
+  f('badajoz','Badajoz','بطليوس','Aftasids','بنو الأفطس','#7a6a35','taifa','badajoz',300,52,50),
+  f('valencia','Valencia','بلنسية','Amirids','العامريون','#3e7d86','taifa','valencia',340,50,48),
+  f('almeria','Almería','المرية','Sumadihids','بنو صمادح','#a05a7a','taifa','almeria',300,50,44),
+  f('murcia','Murcia','مرسية','Tahirids','بنو طاهر','#718c3e','taifa','murcia',240,44,46),
+  f('malaga','Málaga','مالقة','Hammudids','بنو حمود','#94502e','taifa','malaga',260,48,52),
+  f('algeciras','Algeciras','الجزيرة الخضراء','Hammudids','بنو حمود','#5a7a8c','taifa','algeciras',220,46,50),
+  f('silves','Silves','شلب','Muzaynids','بنو مزين','#8c7a4f','taifa','silves',200,42,40),
+  f('leon','León','ليون','León','ليون','#7d2e3e','christian','leon',380,64,68),
+  f('castile','Castile','قشتالة','Castile','قشتالة','#93333f','christian','castile',420,66,80),
+  f('navarre','Navarre','نافارا','Navarre','نافارا','#b04a3a','christian','navarre',260,55,62),
+  f('aragon','Aragon','أراغون','Aragon','أراغون','#c08a2d','christian','aragon',260,55,70),
+  f('barcelona','Barcelona','برشلونة','Counts of Barcelona','كونتات برشلونة','#a63d40','christian','catalonia',320,58,64),
+  f('almoravids','Almoravids','المرابطون','Almoravids','المرابطون','#2e5e4e','maghreb','fez',520,70,78),
+  f('hammadids','Hammadids','بنو حماد','Hammadids','بنو حماد','#476b5d','maghreb','algiers',360,56,54),
+  f('denia','Denia & Balearics','دانية والبليار','Mujahidids','المجاهديون','#4f8c7a','taifa','balearics',280,52,56),
+  f('ceuta','Ceuta','سبتة','Barghawata / Suqut','برغواطة / سقوت','#6e7f4f','maghreb','ceuta',240,48,52),
+];
+export const FACTION_BY_ID: ReadonlyMap<string, FactionDef> = new Map(FACTIONS.map((x) => [x.id, x]));
+
+export interface Bookmark {
+  id: string; nameEn: string; nameAr: string; descEn: string; descAr: string;
+  startYearCE: number; startMonth: number; // 1-12
+  owners: Record<string, string>;
+  playable: string[];
+  almoravidDecision: boolean;
+}
+
+// 1031 ownership for every province.
+const owners1031: Record<string, string> = {
+  galicia:'leon', asturias:'leon', leon:'leon', zamora:'leon', porto:'leon', salamanca:'leon',
+  coimbra:'badajoz', castile:'castile', soria:'castile', segovia:'castile',
+  navarre:'navarre', aragon:'aragon', catalonia:'barcelona',
+  madrid:'toledo', guadalajara:'toledo', toledo:'toledo', cuenca:'toledo', chinchilla:'toledo',
+  zaragoza:'zaragoza', lleida:'zaragoza', tortosa:'zaragoza', teruel:'zaragoza',
+  plasencia:'badajoz', lisbon:'badajoz', badajoz:'badajoz', merida:'badajoz',
+  valencia:'valencia', murcia:'murcia', jaen:'granada', granada:'granada',
+  cordoba:'cordoba', seville:'seville', huelva:'seville', cadiz:'seville',
+  silves:'silves', algeciras:'algeciras', ronda:'malaga', malaga:'malaga', almeria:'almeria',
+  tangier:'ceuta', ceuta:'ceuta', rif:'ceuta', sale:'almoravids', meknes:'almoravids', fez:'almoravids',
+  melilla:'hammadids', oujda:'hammadids', tlemcen:'hammadids', oran:'hammadids', algiers:'hammadids', bejaia:'hammadids', laghouat:'hammadids', balearics:'denia',
+};
+const owners1086: Record<string, string> = {
+  ...owners1031,
+  coimbra:'leon', salamanca:'leon', plasencia:'badajoz',
+  toledo:'castile', madrid:'castile', guadalajara:'castile', cuenca:'castile', chinchilla:'valencia',
+  cordoba:'seville', jaen:'seville', murcia:'seville', algeciras:'seville', cadiz:'seville', huelva:'seville',
+  ronda:'seville', malaga:'granada', lisbon:'badajoz', merida:'badajoz',
+  tangier:'almoravids', ceuta:'ceuta', rif:'almoravids', sale:'almoravids', meknes:'almoravids', fez:'almoravids',
+  melilla:'almoravids', oujda:'almoravids', tlemcen:'almoravids', oran:'hammadids', algiers:'hammadids',
+  tortosa:'zaragoza', lleida:'zaragoza',
+};
+
+export const BOOKMARKS: Bookmark[] = [
+  {
+    id: 'fall-of-caliphate', nameEn: '422 AH / 1031 CE — Fall of the Caliphate', nameAr: '٤٢٢ هـ / ١٠٣١ م — سقوط الخلافة',
+    descEn: 'Córdoba has fallen. Every city is a kingdom, and every kingdom is prey.',
+    descAr: 'سقطت قرطبة، فصارت كل مدينة مملكة، وكل مملكة فريسة.',
+    startYearCE: 1031, startMonth: 11, owners: owners1031,
+    playable: ['seville','cordoba','toledo','zaragoza','granada','badajoz','valencia','almeria','leon','castile','almoravids'],
+    almoravidDecision: false,
+  },
+  {
+    id: 'eve-of-zallaqa', nameEn: '479 AH / 1086 CE — Eve of Zallaqa', nameAr: '٤٧٩ هـ / ١٠٨٦ م — قبيل الزلاقة',
+    descEn: 'Toledo has fallen to Alfonso VI. Pay the parias, fight alone — or call Yusuf ibn Tashfin across the Strait.',
+    descAr: 'سقطت طليطلة بيد ألفونسو السادس. ادفع الجزية، أو قاتل وحيداً، أو استدعِ يوسف بن تاشفين عبر المضيق.',
+    startYearCE: 1086, startMonth: 5, owners: owners1086,
+    playable: ['seville','zaragoza','granada','badajoz','valencia','almeria','castile','almoravids'],
+    almoravidDecision: true,
+  },
+];

@@ -1,0 +1,42 @@
+export type CourtFactionId = 'nobles' | 'berbers' | 'saqaliba' | 'ulema';
+export const COURT_FACTIONS: CourtFactionId[] = ['nobles', 'berbers', 'saqaliba', 'ulema'];
+
+export interface FactionState {
+  id: string; treasury: number; prestige: number; taxRate: 0 | 1 | 2;
+  court: Record<CourtFactionId, number>; warExhaustion: number; alive: boolean;
+}
+export interface ProvinceState { id: string; owner: string; garrison: number; food: number }
+export interface Army {
+  id: number; faction: string; province: string; strength: number;
+  besieging: string | null; mercenaryId: number | null; supplied: boolean;
+}
+export interface Tribute { payer: string; receiver: string; amount: number; untilTick: number }
+export interface Truce { a: string; b: string; untilTick: number }
+export interface League { a: string; b: string }
+export interface Mercenary {
+  id: number; employer: string; captain: string; strength: number; wage: number;
+  province: string; unpaidMonths: number;
+}
+export interface GameEvent { tick: number; key: string; params: Record<string, string | number> }
+
+export interface GameState {
+  version: 1; bookmarkId: string; playerFaction: string;
+  tick: number; yearCE: number; monthCE: number; // month 1-12
+  rngState: number;
+  factions: Record<string, FactionState>;
+  provinces: Record<string, ProvinceState>;
+  armies: Army[]; tributes: Tribute[]; truces: Truce[]; leagues: League[];
+  mercenaries: Mercenary[]; log: GameEvent[];
+  almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
+  nextArmyId: number; nextMercId: number;
+}
+
+export type Command =
+  | { type: 'tick' }
+  | { type: 'offerParias'; from: string; to: string }
+  | { type: 'formLeague'; from: string; to: string }
+  | { type: 'appease'; faction: string; court: CourtFactionId }
+  | { type: 'setTax'; faction: string; taxRate: 0 | 1 | 2 }
+  | { type: 'hireMercenaries'; faction: string }
+  | { type: 'moveArmy'; armyId: number; target: string }
+  | { type: 'callAlmoravids'; faction: string };

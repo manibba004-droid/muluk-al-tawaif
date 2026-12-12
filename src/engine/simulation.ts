@@ -1,0 +1,480 @@
+import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from './data/factions';
+import { PROVINCE_SEEDS, PROVINCE_BY_ID } from './data/provinces';
+import { ADJACENCY, edgeBetween, type EdgeKind } from './mapData';
+import { nextRandom, randInt, seedFromString } from './rng';
+import { COURT_FACTIONS, type Army, type Command, type CourtFactionId, type GameState } from './types';
+
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
+export const MERC_CAPTAINS = ['Rodrigo', 'Yusuf', 'Berenguer', 'Musa', 'Alvar', 'Tariq', 'Sancho', 'Idris'];
+
+function log(s: GameState, key: string, params: Record<string, string | number>): void {
+  s.log.push({ tick: s.tick, key, params });
+  if (s.log.length > 240) s.log.splice(0, s.log.length - 240);
+}
+
+export function createGame(bookmarkId: string, playerFaction: string, seed: string | number): GameState {
+  const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
+  const state: GameState = {
+    version: 1, bookmarkId: bookmark.id, playerFaction,
+    tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
+    rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
+    factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
+    mercenaries: [], log: [], almoravid: null, nextArmyId: 1, nextMercId: 1,
+  };
+  for (const def of FACTIONS) {
+    state.factions[def.id] = {
+      id: def.id, treasury: def.treasury, prestige: def.prestige, taxRate: 1,
+      court: { nobles: 58, berbers: 55, saqaliba: 60, ulema: 57 },
+      warExhaustion: 0, alive: true,
+    };
+  }
+  for (const seedProv of PROVINCE_SEEDS) {
+    const owner = bookmark.owners[seedProv.id] ?? 'seville';
+    state.provinces[seedProv.id] = {
+      id: seedProv.id, owner,
+      garrison: 300 + seedProv.fortification * 160,
+      food: 40 + seedProv.fortification * 18,
+    };
+  }
+  for (const def of FACTIONS) {
+    const owned = PROVINCE_SEEDS.filter((p) => state.provinces[p.id]?.owner === def.id);
+    state.factions[def.id]!.alive = owned.length > 0;
+    if (!owned.length) continue;
+    const manpower = owned.reduce((sum, p) => sum + p.manpower, 0);
+    state.armies.push({
+      id: state.nextArmyId++, faction: def.id, province: def.capital,
+      strength: 900 + manpower * 110, besieging: null, mercenaryId: null, supplied: true,
+    });
+  }
+  return state;
+}
+
+/* ---------------- dates (dual Hijri / Gregorian) ---------------- */
+function gregorianToJdn(y: number, m: number, d: number): number {
+  const a = Math.floor((14 - m) / 12), y2 = y + 4800 - a, m2 = m + 12 * a - 3;
+  return d + Math.floor((153 * m2 + 2) / 5) + 365 * y2 + Math.floor(y2 / 4) - Math.floor(y2 / 100) + Math.floor(y2 / 400) - 32045;
+}
+/** Tabular (civil) Islamic calendar conversion. */
+export function hijriDate(yearCE: number, monthCE: number): { year: number; month: number } {
+  const jdn = gregorianToJdn(yearCE, monthCE, 15);
+  let l = jdn - 1948440 + 10632;
+  const n = Math.floor((l - 1) / 10631);
+  l = l - 10631 * n + 354;
+  const j = (Math.floor((10985 - l) / 5316)) * (Math.floor((50 * l) / 17719)) + (Math.floor(l / 5670)) * (Math.floor((43 * l) / 15238));
+  l = l - (Math.floor((30 - j) / 15)) * (Math.floor((17719 * j) / 50)) - (Math.floor(j / 16)) * (Math.floor((15238 * j) / 43)) + 29;
+  const month = Math.floor((24 * l) / 709);
+  const year = 30 * n + j - 30;
+  return { year, month: clamp(month, 1, 12) };
+}
+
+/* ---------------- helpers ---------------- */
+export const provincesOf = (s: GameState, faction: string) =>
+  sortedIds(s.provinces).filter((id) => s.provinces[id]!.owner === faction);
+export const armyStrengthOf = (s: GameState, faction: string) =>
+  s.armies.filter((a) => a.faction === faction).reduce((sum, a) => sum + a.strength, 0);
+export const factionPower = (s: GameState, faction: string): number => {
+  const provs = provincesOf(s, faction);
+  const wealth = provs.reduce((sum, id) => sum + (PROVINCE_BY_ID.get(id)?.wealth ?? 0), 0);
+  return armyStrengthOf(s, faction) / 100 + wealth * 2 + provs.length * 6 + (s.factions[faction]?.prestige ?? 0) / 4;
+};
+const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export const hasTruce = (s: GameState, a: string, b: string) =>
+  s.truces.some((t) => t.untilTick > s.tick && pairKey(t.a, t.b) === pairKey(a, b));
+export const inLeague = (s: GameState, a: string, b: string) =>
+  s.leagues.some((l) => pairKey(l.a, l.b) === pairKey(a, b));
+export const tributeBetween = (s: GameState, payer: string, receiver: string) =>
+  s.tributes.find((t) => t.payer === payer && t.receiver === receiver && t.untilTick > s.tick);
+function addTruce(s: GameState, a: string, b: string, months: number): void {
+  s.truces = s.truces.filter((t) => pairKey(t.a, t.b) !== pairKey(a, b));
+  s.truces.push({ a, b, untilTick: s.tick + months });
+}
+function neighboursOfFaction(s: GameState, faction: string): string[] {
+  const out = new Set<string>();
+  for (const pid of provincesOf(s, faction)) {
+    for (const e of ADJACENCY[pid] ?? []) {
+      const owner = s.provinces[e.to]!.owner;
+      if (owner !== faction) out.add(owner);
+    }
+  }
+  return [...out].sort();
+}
+
+/* ---------------- supply lines ---------------- */
+export interface SupplyPath { path: string[]; cost: number; kinds: EdgeKind[] }
+/**
+ * Dijkstra from an army's province to the nearest friendly (or league-ally)
+ * province. Intermediate provinces must be friendly/ally-held: a supply line
+ * cannot run through enemy territory. Mountain passes and straits cost more.
+ */
+export function findSupplyPath(s: GameState, faction: string, from: string): SupplyPath | null {
+  const friendly = (pid: string) => {
+    const owner = s.provinces[pid]!.owner;
+    return owner === faction || inLeague(s, faction, owner);
+  };
+  if (friendly(from)) return { path: [from], cost: 0, kinds: [] };
+  const dist = new Map<string, number>([[from, 0]]);
+  const prev = new Map<string, { from: string; kind: EdgeKind }>();
+  const visited = new Set<string>();
+  for (;;) {
+    let current: string | null = null, best = Infinity;
+    for (const [id, d] of dist) if (!visited.has(id) && d < best) { best = d; current = id; }
+    if (current === null) return null;
+    if (friendly(current)) {
+      const path = [current], kinds: EdgeKind[] = [];
+      let node = current;
+      while (prev.has(node)) { const p = prev.get(node)!; kinds.unshift(p.kind); node = p.from; path.unshift(node); }
+      return { path, cost: best, kinds };
+    }
+    visited.add(current);
+    for (const e of ADJACENCY[current] ?? []) {
+      if (e.to !== from && !friendly(e.to) && current !== from) continue;
+      if (current !== from && !friendly(current)) continue;
+      const nd = best + e.cost;
+      if (nd < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, nd); prev.set(e.to, { from: current, kind: e.kind }); }
+    }
+  }
+}
+export const SUPPLY_MAX_COST = 6;
+export function isSupplied(s: GameState, army: Army): boolean {
+  const path = findSupplyPath(s, army.faction, army.province);
+  return path !== null && path.cost <= SUPPLY_MAX_COST;
+}
+/** Deterministic attrition for one month. */
+export function attritionFor(s: GameState, army: Army): number {
+  if (!isSupplied(s, army)) return Math.ceil(army.strength * 0.09);
+  const path = findSupplyPath(s, army.faction, army.province)!;
+  const passes = path.kinds.filter((k) => k === 'mountain_pass' || k === 'sea_strait').length;
+  return Math.ceil(army.strength * 0.008 * passes);
+}
+
+/* ---------------- diplomacy ---------------- */
+export function pariasAmount(s: GameState, payer: string, receiver: string): number {
+  const ratio = factionPower(s, receiver) / Math.max(1, factionPower(s, payer));
+  return clamp(Math.round(14 * ratio), 8, 60);
+}
+/** Deterministic utility scorer used by AI (and to judge player offers). */
+export function aiUtility(s: GameState, actor: string, target: string, action: 'demandTribute' | 'attack' | 'league'): number {
+  const me = factionPower(s, actor), them = factionPower(s, target);
+  const def = FACTION_BY_ID.get(actor);
+  const aggression = (def?.aggression ?? 50) / 100;
+  if (action === 'demandTribute') return (me / Math.max(1, them)) * 40 * aggression - (hasTruce(s, actor, target) ? 100 : 0);
+  if (action === 'attack') return (me / Math.max(1, them) - 1.15) * 60 * aggression - (s.factions[actor]?.warExhaustion ?? 0) - (hasTruce(s, actor, target) || inLeague(s, actor, target) ? 100 : 0);
+  const commonThreat = neighboursOfFaction(s, actor).some((n) => n !== target && factionPower(s, n) > me * 1.2);
+  return (commonThreat ? 45 : 5) + (FACTION_BY_ID.get(actor)?.kind === FACTION_BY_ID.get(target)?.kind ? 15 : 0);
+}
+
+function agreeTribute(s: GameState, payer: string, receiver: string): void {
+  const amount = pariasAmount(s, payer, receiver);
+  s.tributes = s.tributes.filter((t) => !(t.payer === payer && t.receiver === receiver));
+  s.tributes.push({ payer, receiver, amount, untilTick: s.tick + 24 });
+  addTruce(s, payer, receiver, 24);
+  s.factions[payer]!.prestige = clamp(s.factions[payer]!.prestige - 4, 0, 100);
+  log(s, 'ev.tributeAgreed', { a: payer, b: receiver });
+}
+
+/* ---------------- commands ---------------- */
+export function applyCommand(prev: GameState, cmd: Command): GameState {
+  const s = structuredClone(prev);
+  switch (cmd.type) {
+    case 'tick': tickInPlace(s); break;
+    case 'offerParias': {
+      if (cmd.from === cmd.to || tributeBetween(s, cmd.from, cmd.to)) break;
+      // Stronger (or greedy) receivers accept; a much weaker receiver refuses the insult.
+      const accepts = factionPower(s, cmd.to) > factionPower(s, cmd.from) * 0.55 || cmd.to !== s.playerFaction;
+      if (accepts) agreeTribute(s, cmd.from, cmd.to);
+      break;
+    }
+    case 'formLeague': {
+      if (cmd.from === cmd.to || inLeague(s, cmd.from, cmd.to)) break;
+      if (aiUtility(s, cmd.to, cmd.from, 'league') > 12 || cmd.to === s.playerFaction) {
+        s.leagues.push({ a: cmd.from, b: cmd.to });
+        addTruce(s, cmd.from, cmd.to, 36);
+        log(s, 'ev.leagueFormed', { a: cmd.from, b: cmd.to });
+      }
+      break;
+    }
+    case 'appease': {
+      const f = s.factions[cmd.faction];
+      if (!f || f.treasury < 40) break;
+      f.treasury -= 40;
+      f.court[cmd.court] = clamp(f.court[cmd.court] + 18, 0, 100);
+      for (const c of COURT_FACTIONS) if (c !== cmd.court) f.court[c] = clamp(f.court[c] - 2, 0, 100);
+      log(s, 'ev.appeased', { a: cmd.faction, faction: cmd.court });
+      break;
+    }
+    case 'setTax': { const f = s.factions[cmd.faction]; if (f) f.taxRate = cmd.taxRate; break; }
+    case 'hireMercenaries': hireMercenaries(s, cmd.faction); break;
+    case 'moveArmy': {
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      if (army) moveArmy(s, army, cmd.target);
+      break;
+    }
+    case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
+  }
+  return s;
+}
+
+function hireMercenaries(s: GameState, faction: string): void {
+  const f = s.factions[faction];
+  const def = FACTION_BY_ID.get(faction);
+  if (!f || !def || f.treasury < 120) return;
+  f.treasury -= 120;
+  const strength = randInt(s, 900, 1500);
+  const captain = MERC_CAPTAINS[randInt(s, 0, MERC_CAPTAINS.length - 1)]!;
+  const merc = { id: s.nextMercId++, employer: faction, captain, strength, wage: 18, province: def.capital, unpaidMonths: 0 };
+  s.mercenaries.push(merc);
+  s.armies.push({ id: s.nextArmyId++, faction, province: def.capital, strength, besieging: null, mercenaryId: merc.id, supplied: true });
+  log(s, 'ev.mercHired', { a: faction });
+}
+
+function moveArmy(s: GameState, army: Army, target: string): void {
+  const edge = edgeBetween(army.province, target);
+  if (!edge || army.province === target) return;
+  const targetState = s.provinces[target]!;
+  const hostile = targetState.owner !== army.faction && !inLeague(s, army.faction, targetState.owner);
+  if (hostile && hasTruce(s, army.faction, targetState.owner)) return;
+  // Mountain-pass / strait marches bleed men deterministically.
+  if (edge.kind === 'mountain_pass') army.strength -= Math.ceil(army.strength * 0.03);
+  if (edge.kind === 'sea_strait') army.strength -= Math.ceil(army.strength * 0.02);
+  army.province = target;
+  const merc = s.mercenaries.find((m) => m.id === army.mercenaryId);
+  if (merc) merc.province = target;
+  if (hostile) {
+    army.besieging = target;
+    s.factions[army.faction]!.warExhaustion = clamp(s.factions[army.faction]!.warExhaustion + 4, 0, 100);
+    log(s, 'ev.siegeStarted', { a: army.faction, province: target });
+  } else {
+    army.besieging = null;
+    log(s, 'ev.armyMoved', { a: army.faction, province: target });
+  }
+}
+
+function callAlmoravids(s: GameState, faction: string): void {
+  const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId);
+  if (!bookmark?.almoravidDecision || s.almoravid || faction === 'almoravids') return;
+  if (FACTION_BY_ID.get(faction)?.kind !== 'taifa') return;
+  s.almoravid = { calledBy: faction, calledTick: s.tick, annexRisk: 0 };
+  s.leagues.push({ a: faction, b: 'almoravids' });
+  addTruce(s, faction, 'almoravids', 60);
+  // Yusuf crosses at Algeciras with a fresh host.
+  s.armies.push({ id: s.nextArmyId++, faction: 'almoravids', province: 'algeciras', strength: 6500, besieging: null, mercenaryId: null, supplied: true });
+  log(s, 'ev.almoravidsCalled', { a: faction });
+}
+
+/* ---------------- monthly tick ---------------- */
+function tickInPlace(s: GameState): void {
+  s.tick += 1;
+  s.monthCE += 1;
+  if (s.monthCE > 12) { s.monthCE = 1; s.yearCE += 1; }
+
+  // Economy, court drift, war exhaustion decay.
+  for (const id of sortedIds(s.factions)) {
+    const f = s.factions[id]!;
+    if (!f.alive) continue;
+    const provs = provincesOf(s, id);
+    const taxMult = [0.65, 1, 1.45][f.taxRate]!;
+    const income = Math.round(provs.reduce((sum, pid) => sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0), 0) * 2.2 * taxMult);
+    const upkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.006);
+    f.treasury += income - upkeep;
+    f.warExhaustion = clamp(f.warExhaustion - 1, 0, 100);
+    const paying = s.tributes.some((t) => t.payer === id && t.untilTick > s.tick);
+    f.court.nobles = clamp(f.court.nobles + (f.taxRate === 2 ? -2 : f.taxRate === 0 ? 1 : 0) - (paying ? 1 : 0), 0, 100);
+    f.court.berbers = clamp(f.court.berbers - (f.warExhaustion > 40 ? 2 : 0) + (paying ? -1 : 0), 0, 100);
+    f.court.saqaliba = clamp(f.court.saqaliba + (f.treasury < 0 ? -3 : 0), 0, 100);
+    f.court.ulema = clamp(f.court.ulema + (f.taxRate === 2 ? -2 : 0) - (paying ? 2 : 0), 0, 100);
+    // Garrison food slowly restocks in peacetime provinces.
+    for (const pid of provs) {
+      const p = s.provinces[pid]!;
+      const besieged = s.armies.some((a) => a.besieging === pid);
+      if (!besieged) p.food = clamp(p.food + 6, 0, 40 + (PROVINCE_BY_ID.get(pid)?.fortification ?? 3) * 18);
+    }
+  }
+
+  // Parias payments; bankruptcy breaks the truce.
+  for (const t of [...s.tributes].sort((x, y) => x.payer.localeCompare(y.payer))) {
+    if (t.untilTick <= s.tick) { s.tributes = s.tributes.filter((x) => x !== t); continue; }
+    const payer = s.factions[t.payer]!, receiver = s.factions[t.receiver]!;
+    if (payer.treasury < t.amount) {
+      s.tributes = s.tributes.filter((x) => x !== t);
+      s.truces = s.truces.filter((x) => pairKey(x.a, x.b) !== pairKey(t.payer, t.receiver));
+      payer.prestige = clamp(payer.prestige - 10, 0, 100);
+      log(s, 'ev.tributeBankrupt', { a: t.payer, b: t.receiver });
+    } else {
+      payer.treasury -= t.amount; receiver.treasury += t.amount;
+      payer.prestige = clamp(payer.prestige - 0.4, 0, 100);
+      if (t.payer === s.playerFaction || t.receiver === s.playerFaction) {
+        log(s, 'ev.tributePaid', { a: t.payer, b: t.receiver, amount: t.amount });
+      }
+    }
+  }
+
+  // Mercenary wages; unpaid companies defect and pillage.
+  for (const merc of [...s.mercenaries].sort((a, b) => a.id - b.id)) {
+    const employer = s.factions[merc.employer]!;
+    if (employer.treasury >= merc.wage) { employer.treasury -= merc.wage; merc.unpaidMonths = 0; continue; }
+    merc.unpaidMonths += 1;
+    if (merc.unpaidMonths >= 2) {
+      const army = s.armies.find((a) => a.mercenaryId === merc.id);
+      const pillageTarget = provincesOf(s, merc.employer)[0] ?? merc.province;
+      const prov = s.provinces[pillageTarget]!;
+      prov.garrison = Math.max(0, prov.garrison - 400);
+      prov.food = Math.max(0, prov.food - 30);
+      employer.treasury -= 50;
+      employer.prestige = clamp(employer.prestige - 6, 0, 100);
+      log(s, 'ev.mercDefected', { a: merc.employer, province: pillageTarget });
+      // Half the time (seeded) they switch to a neighbouring rival instead of disbanding.
+      const rivals = neighboursOfFaction(s, merc.employer).filter((r) => s.factions[r]?.alive);
+      if (army && rivals.length && nextRandom(s) < 0.5) {
+        army.faction = rivals[0]!; army.mercenaryId = null; army.besieging = null;
+      } else if (army) {
+        s.armies = s.armies.filter((a) => a.id !== army.id);
+      }
+      s.mercenaries = s.mercenaries.filter((m) => m.id !== merc.id);
+    }
+  }
+
+  // Court crises.
+  for (const id of sortedIds(s.factions)) {
+    const f = s.factions[id]!;
+    if (!f.alive) continue;
+    for (const court of COURT_FACTIONS) {
+      if (f.court[court] >= 15) continue;
+      if (court === 'saqaliba') {
+        f.treasury -= 80; f.prestige = clamp(f.prestige - 15, 0, 100);
+        log(s, 'ev.coup', { a: id, faction: court });
+      } else if (court === 'berbers') {
+        const provs = provincesOf(s, id);
+        const target = provs[provs.length - 1];
+        if (target) { s.provinces[target]!.garrison = 0; log(s, 'ev.garrisonDefect', { a: id, province: target }); }
+      } else {
+        f.treasury -= 60;
+        log(s, 'ev.taxStrike', { a: id, faction: court });
+      }
+      f.court[court] = 38; // crisis burns itself out
+    }
+  }
+
+  // Sieges, supply, attrition.
+  for (const army of [...s.armies].sort((a, b) => a.id - b.id)) {
+    army.supplied = isSupplied(s, army);
+    const attrition = attritionFor(s, army);
+    if (attrition > 0) {
+      army.strength -= attrition;
+      if (!army.supplied && army.faction === s.playerFaction) {
+        log(s, 'ev.attrition', { a: army.faction, province: army.province, amount: attrition });
+      }
+    }
+    if (army.besieging) {
+      const prov = s.provinces[army.besieging]!;
+      const fort = PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3;
+      prov.food -= Math.max(2, Math.round(army.strength / 500) - Math.floor(fort / 3));
+      prov.garrison -= Math.max(10, Math.round(army.strength * 0.012) - fort * 4);
+      army.strength -= Math.max(5, Math.round(prov.garrison * 0.01));
+      if (prov.food <= 0 || prov.garrison <= 0) {
+        const oldOwner = prov.owner;
+        prov.owner = army.faction;
+        prov.garrison = Math.max(200, Math.round(army.strength * 0.15));
+        prov.food = 30;
+        army.besieging = null;
+        s.factions[army.faction]!.prestige = clamp(s.factions[army.faction]!.prestige + 5, 0, 100);
+        if (s.factions[oldOwner]) s.factions[oldOwner]!.prestige = clamp(s.factions[oldOwner]!.prestige - 5, 0, 100);
+        log(s, 'ev.provinceFell', { a: army.faction, province: prov.id });
+      }
+    }
+  }
+  s.armies = s.armies.filter((a) => a.strength > 50);
+  for (const id of sortedIds(s.factions)) s.factions[id]!.alive = provincesOf(s, id).length > 0;
+
+  runAI(s);
+
+  // Almoravid annexation risk grows after the relief.
+  if (s.almoravid && s.tick - s.almoravid.calledTick > 14) {
+    s.almoravid.annexRisk = clamp(s.almoravid.annexRisk + 4, 0, 90);
+    if (nextRandom(s) * 100 < s.almoravid.annexRisk * 0.35) {
+      const victim = s.almoravid.calledBy;
+      for (const pid of provincesOf(s, victim)) s.provinces[pid]!.owner = 'almoravids';
+      s.factions[victim]!.alive = false;
+      log(s, 'ev.almoravidAnnex', { a: victim });
+      s.almoravid = null;
+    }
+  }
+  s.truces = s.truces.filter((t) => t.untilTick > s.tick);
+}
+
+/* ---------------- deterministic AI ---------------- */
+function runAI(s: GameState): void {
+  const ids = sortedIds(s.factions);
+  ids.forEach((id, index) => {
+    const f = s.factions[id]!;
+    if (!f.alive || id === s.playerFaction) return;
+    if ((s.tick + index) % 3 !== 0) return; // staggered deliberation
+    const neighbours = neighboursOfFaction(s, id).filter((n) => s.factions[n]?.alive);
+    if (!neighbours.length) return;
+
+    // 1) Defensive league when threatened.
+    const threat = neighbours.some((n) => factionPower(s, n) > factionPower(s, id) * 1.35);
+    if (threat) {
+      const partner = neighbours.find((n) => !inLeague(s, id, n) && aiUtility(s, id, n, 'league') > 30);
+      if (partner && nextRandom(s) < 0.6) {
+        s.leagues.push({ a: id, b: partner }); addTruce(s, id, partner, 36);
+        log(s, 'ev.leagueFormed', { a: id, b: partner });
+        return;
+      }
+      if (f.treasury > 260 && s.mercenaries.filter((m) => m.employer === id).length < 2) { hireMercenaries(s, id); return; }
+    }
+
+    // 2) Demand parias from a weaker neighbour (utility-scored).
+    const tributeTarget = neighbours
+      .filter((n) => !tributeBetween(s, n, id) && aiUtility(s, id, n, 'demandTribute') > 34)
+      .sort((a, b) => aiUtility(s, id, b, 'demandTribute') - aiUtility(s, id, a, 'demandTribute'))[0];
+    if (tributeTarget) {
+      log(s, 'ev.demandTribute', { a: id, b: tributeTarget });
+      const fear = factionPower(s, id) / Math.max(1, factionPower(s, tributeTarget));
+      if (tributeTarget !== s.playerFaction && fear > 1.25 && nextRandom(s) < 0.75) {
+        agreeTribute(s, tributeTarget, id);
+      }
+      return;
+    }
+
+    // 3) Opportunistic attack on the weakest border province.
+    const attackTarget = neighbours
+      .filter((n) => aiUtility(s, id, n, 'attack') > 22)
+      .sort((a, b) => factionPower(s, a) - factionPower(s, b))[0];
+    if (attackTarget && nextRandom(s) < 0.55) {
+      const army = s.armies.filter((a) => a.faction === id && !a.besieging).sort((a, b) => b.strength - a.strength)[0];
+      if (!army) return;
+      // March toward the nearest enemy province (one step along adjacency).
+      const options = (ADJACENCY[army.province] ?? []).filter((e) => s.provinces[e.to]!.owner === attackTarget);
+      if (options.length) {
+        log(s, 'ev.warDeclared', { a: id, b: attackTarget });
+        moveArmy(s, army, options[0]!.to);
+      } else {
+        const step = (ADJACENCY[army.province] ?? []).find((e) => s.provinces[e.to]!.owner === id);
+        if (step) moveArmy(s, army, step.to);
+      }
+    }
+  });
+}
+
+/* ---------------- hashing ---------------- */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  return `{${Object.keys(obj).sort().map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(',')}}`;
+}
+/** cyrb53 hash of the canonical state serialization. */
+export function stateHash(s: GameState): string {
+  const str = stableStringify(s);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+export type { CourtFactionId };
