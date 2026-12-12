@@ -11,10 +11,25 @@ export interface FactionState {
   guard: number; // loyal standing guard level 0-3 (dampens coup risk)
 }
 export interface ProvinceState { id: string; owner: string; garrison: number; food: number; unrest: number; sulhUntilTick: number }
+export type EdgeKind = 'land' | 'mountain_pass' | 'river_crossing' | 'sea_strait';
+export interface ArmyMarch {
+  fromProvinceId: string; toProvinceId: string;
+  progressDays: number; totalTravelDays: number; locked: boolean;
+}
+export interface ActiveBattle {
+  provinceId: string;
+  attackerFaction: string; defenderFaction: string;
+  attackerArmyIds: number[]; defenderArmyIds: number[];
+  attackerStrength: number; defenderStrength: number;
+  attackerInitial: number; defenderInitial: number;
+  attackerMorale: number; defenderMorale: number;
+  counterEfficiency: number; days: number;
+}
 export interface Army {
   id: number; faction: string; province: string; strength: number;
   besieging: string | null; mercenaryId: number | null; supplied: boolean; commanderId?: string;
   maa?: Record<MaaType, number>; // Men-at-Arms regiments (CK3)
+  march?: ArmyMarch | null; // multi-day movement (CK3 day clock)
 }
 export interface Tribute { payer: string; receiver: string; amount: number; untilTick: number }
 export interface Truce { a: string; b: string; untilTick: number }
@@ -41,6 +56,8 @@ export interface Prisoner { characterId: string; captorFaction: string; sinceTic
 export interface GameState {
   version: 1; bookmarkId: string; playerFaction: string;
   tick: number; yearCE: number; monthCE: number; // month 1-12
+  totalDays: number; dayCE: number; // CK3 day-by-day clock
+  activeBattles: ActiveBattle[];
   rngState: number;
   factions: Record<string, FactionState>;
   provinces: Record<string, ProvinceState>;
@@ -66,6 +83,9 @@ export interface GameState {
 
 export type Command =
   | { type: 'tick' }
+  | { type: 'stepDay' }
+  | { type: 'marchArmy'; armyId: number; target: string }
+  | { type: 'cancelMarch'; armyId: number }
   | { type: 'offerParias'; from: string; to: string }
   | { type: 'formLeague'; from: string; to: string }
   | { type: 'appease'; faction: string; court: CourtFactionId }

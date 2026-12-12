@@ -30,7 +30,7 @@ describe('portable saves', () => {
     const result = importSave(json);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.envelope.schemaVersion).toBe(1);
+    expect(result.envelope.schemaVersion).toBe(2);
     expect(result.envelope.bookmarkId).toBe('fall-of-caliphate');
     expect(result.envelope.seed).toBe('round-trip');
     const restored = tick(result.envelope.state, 20);

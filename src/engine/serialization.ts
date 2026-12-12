@@ -7,7 +7,7 @@
 import type { GameState } from './types';
 import { stateHash } from './simulation';
 
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
 
 export interface SaveEnvelope {
   schemaVersion: number;
@@ -46,7 +46,7 @@ const REQUIRED_STATE_FIELDS = [
   'rngState', 'factions', 'provinces', 'armies', 'tributes', 'truces',
   'leagues', 'mercenaries', 'log', 'dynasties', 'marriages', 'flags',
   'triggeredEventIds', 'pendingEvent', 'characters', 'stress', 'schemes',
-  'lifestyle', 'perks', 'prisoners',
+  'lifestyle', 'perks', 'prisoners', 'totalDays', 'dayCE', 'activeBattles',
 ] as const;
 
 /** Parse + validate a save JSON string. Never throws. */

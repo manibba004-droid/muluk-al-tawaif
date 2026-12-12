@@ -136,8 +136,8 @@ export default function HudLayout(props: HudProps) {
           <button onClick={props.onTogglePlay} aria-label={props.playing ? 'Pause' : 'Play'}>
             {props.playing ? '❚❚' : '▶'}
           </button>
-          <button onClick={props.onStep} aria-label="Step month">⏭</button>
-          {[1600, 900, 500, 260].map((speed, i) => (
+          <button onClick={props.onStep} aria-label="Step day">+1</button>
+          {[1000, 333, 143, 67, 33].map((speed, i) => (
             <button key={speed} className={props.speed === speed ? 'active' : ''}
               onClick={() => props.onSpeed(speed)} aria-label={`Speed ${i + 1}`}>
               {'▸'.repeat(i + 1)}

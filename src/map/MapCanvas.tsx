@@ -22,6 +22,8 @@ import { coaFor, drawCoa } from './heraldry';
 import { drawAlcazar, drawEtaMarkers, drawHarborShip, drawNorthernCastle, drawQasbaProp, drawSiegeCamp } from './mapProps';
 import { organicProvinces } from './organicBorders';
 import { drawAtmosphere, seasonForMonth } from './atmosphere';
+import { hijriFromDayCount, HIJRI_MONTHS_AR, HIJRI_MONTHS_EN } from '../engine/calendar';
+import { hijriDayCount } from '../engine/simulation';
 import { drawForests, drawRoads, drawSeaTraffic } from './microGeography';
 
 interface Props {
@@ -484,6 +486,44 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const armyMuslim = FACTION_BY_ID.get(army.faction)?.polityGroup !== 'christian_kingdom';
       drawCoa(ctx, x - 17, y - 10, 7,
         coaFor(state.dynasties[army.faction]?.ruler.dynastyId ?? army.faction, armyMuslim));
+    }
+    // Live multi-day marches: filling arrow, lock, arrival badge.
+    for (const army of state.armies) {
+      if (!army.march) continue;
+      const from = PROVINCE_BY_ID.get(army.march.fromProvinceId)!;
+      const to = PROVINCE_BY_ID.get(army.march.toProvinceId)!;
+      const [fx, fy] = toScreen(from.lon, from.lat);
+      const [tx, ty] = toScreen(to.lon, to.lat);
+      const progress = army.march.progressDays / army.march.totalTravelDays;
+      drawMarchArrow(ctx, [fx, fy], [tx, ty], phase * 2);
+      const px = fx + (tx - fx) * progress, py = fy + (ty - fy) * progress;
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#c9962e'; ctx.fill();
+      ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 1.4; ctx.stroke();
+      const remaining = army.march.totalTravelDays - army.march.progressDays;
+      const arrival = hijriFromDayCount(hijriDayCount(state) + remaining);
+      const badge = `${army.march.locked ? '🔒 ' : ''}${arrival.day} ${
+        lang === 'ar' ? HIJRI_MONTHS_AR[arrival.month - 1] : HIJRI_MONTHS_EN[arrival.month - 1]}`;
+      ctx.font = 'bold 11px Georgia, "Noto Naskh Arabic", serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(21,19,17,0.9)';
+      ctx.strokeText(badge, px, py - 10);
+      ctx.fillStyle = '#f3e5c3'; ctx.fillText(badge, px, py - 10);
+    }
+    // Active multi-day battles: crossed swords + dual morale bars.
+    for (const battle of state.activeBattles) {
+      const seed = PROVINCE_BY_ID.get(battle.provinceId)!;
+      const [x, y] = toScreen(seed.lon, seed.lat);
+      ctx.font = '16px Georgia, serif'; ctx.textAlign = 'center';
+      ctx.fillText('⚔', x, y - 16);
+      const bar = (value: number, dy: number, color: string) => {
+        ctx.fillStyle = 'rgba(21,19,17,0.85)';
+        ctx.fillRect(x - 22, y + dy, 44, 5);
+        ctx.fillStyle = color;
+        ctx.fillRect(x - 22, y + dy, 44 * Math.max(0, Math.min(100, value)) / 100, 5);
+      };
+      bar(battle.attackerMorale, -12, '#b03a2e');
+      bar(battle.defenderMorale, -5, '#2e6e4e');
     }
     // Ambient sea traffic (fades in with terrain) + cloud shadows/vignette.
     if (blend > 0.05) drawSeaTraffic(ctx, toScreen, phase, blend);

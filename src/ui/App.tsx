@@ -4,6 +4,8 @@ import { MAP_MODES, type MapMode } from './MapModeBar';
 import HudLayout, { type DrawerId, type HudAlert, type HudResource } from './HudLayout';
 import { SaveLoadModal, AUTOSAVE_KEY } from './SaveLoadModal';
 import { exportSave } from '../engine/serialization';
+import { currentHijriDate } from '../engine/simulation';
+import { formatGregorian, formatHijri } from '../engine/calendar';
 import { LIFESTYLES, MAJOR_DECISIONS } from '../engine/lifestyle';
 import { MAA_TYPES, MAA_COST } from '../engine/combat';
 import type { SchemeType } from '../engine/types';
@@ -59,6 +61,28 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         setShowSaveLoad(true);
+      } else if (e.key === ' ' &&
+          !(e.target instanceof HTMLInputElement) &&
+          !(e.target instanceof HTMLSelectElement) &&
+          !(e.target instanceof HTMLTextAreaElement)) {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (['1', '2', '3', '4', '5'].includes(e.key) &&
+          !(e.target instanceof HTMLInputElement) &&
+          !(e.target instanceof HTMLSelectElement)) {
+        setSpeed([1000, 333, 143, 67, 33][Number(e.key) - 1]!);
+      } else if (e.key === '+' || e.key === '=') {
+        setSpeed((current) => {
+          const speeds = [1000, 333, 143, 67, 33];
+          const idx = speeds.indexOf(current);
+          return speeds[Math.min(4, (idx < 0 ? 1 : idx) + 1)]!;
+        });
+      } else if (e.key === '-') {
+        setSpeed((current) => {
+          const speeds = [1000, 333, 143, 67, 33];
+          const idx = speeds.indexOf(current);
+          return speeds[Math.max(0, (idx < 0 ? 1 : idx) - 1)]!;
+        });
       } else if (e.key === 'Escape') {
         setShowSaveLoad(false);
         setShowScenario(false);
@@ -71,7 +95,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const found = MAP_MODES.find((m) => m.shortcut === e.key);
+      const found = e.shiftKey ? MAP_MODES.find((m) => m.shortcut === e.key) : undefined;
       if (found && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLSelectElement)) {
         setMapMode(found.id);
       }
@@ -79,7 +103,7 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const [speed, setSpeed] = useState(900);
+  const [speed, setSpeed] = useState(333);
 
   const dispatch = (cmd: Command) => setState((s) => applyCommand(s, cmd));
   useEffect(() => {
@@ -88,7 +112,7 @@ export default function App() {
   }, [lang]);
   useEffect(() => {
     if (!playing || state.pendingEvent) return;
-    const id = window.setInterval(() => dispatch({ type: 'tick' }), speed);
+    const id = window.setInterval(() => dispatch({ type: 'stepDay' }), speed);
     return () => window.clearInterval(id);
   }, [playing, speed, state.pendingEvent]);
 
@@ -494,12 +518,12 @@ export default function App() {
             spouse={spouseCharacter} heir={heirCharacter}
             stress={state.stress}
             resources={hudResources} alerts={hudAlerts}
-            dateAH={t(lang, 'dateAH', { month: monthsAH[hijri.month - 1] ?? '', year: hijri.year })}
-            dateCE={t(lang, 'dateCE', { month: monthsCE[state.monthCE - 1] ?? '', year: state.yearCE })}
+            dateAH={formatHijri(currentHijriDate(state), lang)}
+            dateCE={formatGregorian({ year: state.yearCE, month: state.monthCE, day: state.dayCE }, lang)}
             playing={playing} speed={speed} mapMode={mapMode}
             drawerContent={drawerContent}
             onTogglePlay={() => setPlaying((p) => !p)}
-            onStep={() => dispatch({ type: 'tick' })}
+            onStep={() => dispatch({ type: 'stepDay' })}
             onSpeed={setSpeed} onMapMode={setMapMode}
             onOpenCharacters={() => setShowDirectory(true)} />
         </div>
@@ -539,7 +563,7 @@ export default function App() {
               </button>
             )}
             {marchable && selected && (
-              <button className="primary" onClick={() => dispatch({ type: 'moveArmy', armyId: marchable.id, target: selected })}>
+              <button className="primary" onClick={() => dispatch({ type: 'marchArmy', armyId: marchable.id, target: selected })}>
                 {t(lang, 'moveArmyHere')} ({marchable.strength})
               </button>
             )}

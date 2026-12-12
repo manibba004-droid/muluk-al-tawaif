@@ -18,6 +18,9 @@ import { bribeAgent, schemesTick, startScheme } from './schemes';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
+import { gregorianFromTotalDays, hijriFromDayCount, hijriToDayCount, GREGORIAN_MONTH_DAYS } from './calendar';
+import { advanceBattleDay, travelDaysFor } from './tick';
+import { maaEffectiveness } from './combat';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -42,6 +45,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   const state: GameState = {
     version: 1, bookmarkId: bookmark.id, playerFaction,
     tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
+    totalDays: 0, dayCE: 1, activeBattles: [],
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
     mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null,
@@ -237,6 +241,27 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
   const s = structuredClone(prev);
   switch (cmd.type) {
     case 'tick': tickInPlace(s); break;
+    case 'stepDay': stepDayInPlace(s); break;
+    case 'marchArmy': {
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      const edge = army ? edgeBetween(army.province, cmd.target) : undefined;
+      if (army && edge && !army.march) {
+        const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
+        army.march = {
+          fromProvinceId: army.province, toProvinceId: cmd.target,
+          progressDays: 0,
+          totalTravelDays: travelDaysFor(edge.kind, commander?.martial ?? 5),
+          locked: false,
+        };
+        army.besieging = null;
+      }
+      break;
+    }
+    case 'cancelMarch': {
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      if (army?.march && !army.march.locked) army.march = null;
+      break;
+    }
     case 'offerParias': {
       if (cmd.from === cmd.to || tributeBetween(s, cmd.from, cmd.to)) break;
       // Stronger (or greedy) receivers accept; a much weaker receiver refuses the insult.
@@ -658,11 +683,150 @@ function callAlmoravids(s: GameState, faction: string): void {
   log(s, 'ev.almoravidsCalled', { a: faction });
 }
 
+
+/* ---------------- CK3 day-by-day clock ---------------- */
+/** Absolute tabular Hijri day count for the state's current totalDays. */
+export function hijriDayCount(s: GameState): number {
+  const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId) ?? BOOKMARKS[0]!;
+  const startHijri = hijriDate(bookmark.startYearCE, bookmark.startMonth);
+  return hijriToDayCount({ year: startHijri.year, month: startHijri.month, day: 1 }) + s.totalDays;
+}
+export function currentHijriDate(s: GameState) {
+  return hijriFromDayCount(hijriDayCount(s));
+}
+
+function arriveArmy(s: GameState, army: Army): void {
+  const target = army.march!.toProvinceId;
+  army.march = null;
+  army.province = target;
+  const owner = s.provinces[target]!.owner;
+  // Mid-battle reinforcement: join an active clash in this province.
+  const battle = s.activeBattles.find((b) => b.provinceId === target);
+  if (battle) {
+    if (army.faction === battle.attackerFaction) {
+      battle.attackerArmyIds.push(army.id);
+      battle.attackerStrength += army.strength;
+      battle.attackerInitial += army.strength;
+    } else {
+      battle.defenderArmyIds.push(army.id);
+      battle.defenderStrength += army.strength;
+      battle.defenderInitial += army.strength;
+    }
+    return;
+  }
+  const defenders = s.armies.filter((a) => a.province === target && a.faction !== army.faction && !a.march);
+  if (owner !== army.faction && (defenders.length > 0 || s.provinces[target]!.garrison > 200)) {
+    const defenderStrength = defenders.reduce((sum, a) => sum + a.strength, 0) +
+      Math.round(s.provinces[target]!.garrison * 0.6);
+    const defenderMaa = defenders[0]?.maa ?? emptyMaa();
+    s.activeBattles.push({
+      provinceId: target,
+      attackerFaction: army.faction, defenderFaction: owner,
+      attackerArmyIds: [army.id], defenderArmyIds: defenders.map((a) => a.id),
+      attackerStrength: army.strength, defenderStrength,
+      attackerInitial: army.strength, defenderInitial: defenderStrength,
+      attackerMorale: 100, defenderMorale: 100,
+      counterEfficiency: maaEffectiveness(army.maa ?? emptyMaa(), defenderMaa,
+        PROVINCE_BY_ID.get(target)?.terrain ?? 'plains'),
+      days: 0,
+    });
+    army.besieging = target;
+  } else if (owner !== army.faction) {
+    army.besieging = target;
+  }
+}
+
+function finalizeBattle(s: GameState, battle: (typeof s.activeBattles)[number]): void {
+  const attackerWon = battle.defenderMorale <= battle.attackerMorale;
+  const applyLosses = (ids: number[], remaining: number, initial: number) => {
+    const ratio = initial > 0 ? remaining / initial : 0;
+    for (const id of ids) {
+      const army = s.armies.find((a) => a.id === id);
+      if (army) army.strength = Math.max(0, Math.round(army.strength * ratio));
+    }
+  };
+  applyLosses(battle.attackerArmyIds, battle.attackerStrength, battle.attackerInitial);
+  applyLosses(battle.defenderArmyIds, battle.defenderStrength, battle.defenderInitial);
+  s.armies = s.armies.filter((a) => a.strength > 0);
+  const province = s.provinces[battle.provinceId]!;
+  if (attackerWon) {
+    province.garrison = Math.round(province.garrison * 0.4);
+    province.owner = battle.attackerFaction;
+    province.unrest = clamp(province.unrest + 18, 0, 100);
+    for (const id of battle.attackerArmyIds) {
+      const army = s.armies.find((a) => a.id === id);
+      if (army) army.besieging = null;
+    }
+  } else {
+    for (const id of battle.attackerArmyIds) {
+      const army = s.armies.find((a) => a.id === id);
+      if (army) army.besieging = null;
+    }
+  }
+  s.lastBattle = {
+    tick: s.tick, provinceId: battle.provinceId,
+    attackerFaction: battle.attackerFaction, defenderFaction: battle.defenderFaction,
+    attackerStrength: battle.attackerInitial, defenderStrength: battle.defenderInitial,
+    attackerCasualties: battle.attackerInitial - battle.attackerStrength,
+    defenderCasualties: battle.defenderInitial - battle.defenderStrength,
+    counterEfficiency: battle.counterEfficiency,
+    attackerWon,
+    champions: [],
+  };
+  log(s, 'ev.battle', { a: battle.attackerFaction, b: battle.defenderFaction });
+}
+
+/** One CK3 day: marches, battles, sieges; monthly/yearly pulses on schedule. */
+function stepDayInPlace(s: GameState): void {
+  if (s.pendingEvent || s.pendingMentalBreak) return; // auto-pause
+  s.totalDays += 1;
+  const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId) ?? BOOKMARKS[0]!;
+  const date = gregorianFromTotalDays(bookmark.startYearCE, bookmark.startMonth, s.totalDays);
+  s.yearCE = date.year; s.monthCE = date.month; s.dayCE = date.day;
+
+  // Multi-day army movement with 50% movement lock.
+  for (const army of [...s.armies]) {
+    if (!army.march) continue;
+    army.march.progressDays += 1;
+    if (army.march.progressDays / army.march.totalTravelDays >= 0.5) army.march.locked = true;
+    if (army.march.progressDays >= army.march.totalTravelDays) arriveArmy(s, army);
+  }
+  // Multi-day battles.
+  for (const battle of [...s.activeBattles]) {
+    if (advanceBattleDay(battle)) {
+      finalizeBattle(s, battle);
+      s.activeBattles = s.activeBattles.filter((b) => b !== battle);
+    }
+  }
+  // Daily siege progression: food drains smoothly, faster with mangonels.
+  for (const army of s.armies) {
+    if (!army.besieging) continue;
+    const province = s.provinces[army.besieging]!;
+    if (province.owner === army.faction) continue;
+    const mangonels = army.maa?.mangonels ?? 0;
+    province.food = Math.max(0, province.food - (0.9 + mangonels * 0.35));
+    if (s.totalDays % 15 === 0 && nextRandom(s) < 0.4) {
+      province.garrison = Math.max(0, Math.round(province.garrison * 0.97));
+    }
+  }
+  // Monthly pulse strictly on Gregorian day 1; yearly on 1 Muharram.
+  if (date.day === 1) tickInPlace(s, false);
+  const hijri = currentHijriDate(s);
+  if (hijri.month === 1 && hijri.day === 1) {
+    log(s, 'ev.newYear', { a: hijri.year });
+  }
+}
+
 /* ---------------- monthly tick ---------------- */
-function tickInPlace(s: GameState): void {
+function tickInPlace(s: GameState, advanceMonth = true): void {
   if (s.pendingEvent) return; // simulation paused until the player chooses
   s.tick += 1;
-  s.monthCE += 1;
+  if (advanceMonth) {
+    s.totalDays += GREGORIAN_MONTH_DAYS[s.monthCE - 1]! - s.dayCE + 1;
+    s.monthCE += 1;
+    if (s.monthCE > 12) { s.monthCE = 1; s.yearCE += 1; }
+    s.dayCE = 1;
+  }
   schemesTick(s, (key, params) => log(s, key, params));
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
@@ -681,7 +845,6 @@ function tickInPlace(s: GameState): void {
       }
     }
   }
-  if (s.monthCE > 12) { s.monthCE = 1; s.yearCE += 1; }
 
   // Economy, court drift, war exhaustion decay.
   for (const id of sortedIds(s.factions)) {
