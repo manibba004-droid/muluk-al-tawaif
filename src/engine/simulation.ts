@@ -867,7 +867,17 @@ function stepDayInPlace(s: GameState): void {
     const province = s.provinces[army.besieging]!;
     if (province.owner === army.faction) continue;
     const mangonels = army.maa?.mangonels ?? 0;
-    province.food = Math.max(0, province.food - (1.6 + mangonels * 0.35));
+    // CK3 siege tempo: 45-150 days by fortification tier + granary level.
+    const fort = PROVINCE_BY_ID.get(province.id)?.fortification ?? 3;
+    const granary = s.provinceUpgrades?.[province.id]?.granary ?? 0;
+    const maxFood = 40 + fort * 18 + granary * 60;
+    const targetDays = 40 + fort * 11 + granary * 18;
+    const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
+    const martialBonus = commander ? Math.max(0, commander.martial - 5) * 0.04 : 0;
+    const breach = s.totalDays % 15 === 0 && mangonels > 0 && nextRandom(s) < 0.5
+      ? maxFood * 0.06 : 0;
+    province.food = Math.max(0, province.food -
+      (maxFood / targetDays) * (1 + mangonels * 0.22 + martialBonus) - breach);
     if (province.food <= 0 && province.owner !== army.faction) {
       const oldOwner = province.owner;
       province.owner = army.faction;
@@ -1074,7 +1084,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       const fort = PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3;
       const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
       const siegeFactor = commander ? 0.8 + commander.martial * 0.05 : 1;
-      prov.food -= Math.max(2, Math.round((army.strength / 500) * siegeFactor) - Math.floor(fort / 3));
+      prov.food -= Math.max(1, Math.round((army.strength / 900) * siegeFactor) - Math.floor(fort / 3));
       prov.garrison -= Math.max(10, Math.round(army.strength * 0.012 * siegeFactor) - fort * 4);
       army.strength -= Math.max(5, Math.round(prov.garrison * 0.01));
       if (prov.food <= 0 || prov.garrison <= 0) {

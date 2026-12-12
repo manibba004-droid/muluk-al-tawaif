@@ -3,7 +3,10 @@ import MapCanvas from '../map/MapCanvas';
 import { MAP_MODES, type MapMode } from './MapModeBar';
 import HudLayout, { type DrawerId, type HudAlert, type HudResource } from './HudLayout';
 import { SaveLoadModal, AUTOSAVE_KEY } from './SaveLoadModal';
-import { exportSave } from '../engine/serialization';
+import { exportSave, importSave } from '../engine/serialization';
+import TitleScreen from './TitleScreen';
+import EndgameModal from './EndgameModal';
+import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
 import { formatGregorian, formatHijri } from '../engine/calendar';
 import { MedievalIcon } from './icons/MedievalIcons';
@@ -92,6 +95,20 @@ export default function App() {
   const [provinceOpen, setProvinceOpen] = useState(false);
   const [showSaveLoad, setShowSaveLoad] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [showTitle, setShowTitle] = useState(true);
+  const [freeplay, setFreeplay] = useState(false);
+  const [endgameDismissed, setEndgameDismissed] = useState(false);
+  const verdict = showTitle || endgameDismissed ? null : evaluateEndgame(state, freeplay);
+  const autosaveLabel = (() => {
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (!raw) return null;
+      const result = importSave(raw);
+      if (!result.ok) return null;
+      const st = result.envelope.state;
+      return `${factionName(lang, st.playerFaction)} · ${st.yearCE} CE`;
+    } catch { return null; }
+  })();
   // Rolling autosave every 6 in-game months.
   useEffect(() => {
     if (state.tick > 0 && state.tick % 6 === 0) {
@@ -366,6 +383,8 @@ export default function App() {
       case 'characters': return (<>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
+        <button onClick={() => { setPlaying(false); setShowTitle(true); }}>
+          {t(lang, 'title.returnToTitle')}</button>
         <button aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => {
           setMuted((m) => { setAudioMuted(!m); return !m; });
         }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
@@ -402,6 +421,8 @@ export default function App() {
         <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
         <button onClick={() => setShowSaveLoad(true)}>{t(lang, 'save.title')}</button>
+        <button onClick={() => { setPlaying(false); setShowTitle(true); }}>
+          {t(lang, 'title.returnToTitle')}</button>
         <button aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => {
           setMuted((m) => { setAudioMuted(!m); return !m; });
         }}><MedievalIcon name={muted ? 'mute' : 'sound'} size={16} /></button>
@@ -702,6 +723,41 @@ export default function App() {
           </section>
         </aside>
       </main>
+        {showTitle && (
+          <TitleScreen lang={lang} muted={muted} autosaveLabel={autosaveLabel}
+            onToggleLang={() => setLang(lang === 'en' ? 'ar' : 'en')}
+            onToggleMute={() => setMuted((m) => { setAudioMuted(!m); return !m; })}
+            onContinue={() => {
+              try {
+                const raw = localStorage.getItem(AUTOSAVE_KEY);
+                const result = raw ? importSave(raw) : null;
+                if (result?.ok) {
+                  setState(result.envelope.state);
+                  setBookmarkId(result.envelope.bookmarkId);
+                  setPlayer(result.envelope.state.playerFaction);
+                  setSeed(result.envelope.seed);
+                }
+              } catch { /* ignore */ }
+              setShowTitle(false);
+            }}
+            onLoadSave={() => setShowSaveLoad(true)}
+            onPreview={(bm, faction) => {
+              setBookmarkId(bm); setPlayer(faction);
+              setState(createGame(bm, faction, seed));
+            }}
+            onBegin={(bm, faction, newSeed) => {
+              setBookmarkId(bm); setPlayer(faction); setSeed(newSeed);
+              setState(createGame(bm, faction, newSeed));
+              setFreeplay(false); setEndgameDismissed(false);
+              setShowTitle(false); setPlaying(false);
+            }} />
+        )}
+        {verdict && (
+          <EndgameModal lang={lang} state={state} verdict={verdict}
+            onFreeplay={() => { setFreeplay(true); setEndgameDismissed(true); }}
+            onExport={() => setShowSaveLoad(true)}
+            onReturnTitle={() => { setEndgameDismissed(true); setShowTitle(true); }} />
+        )}
       {showDirectory && (
         <CharacterDirectory state={state} lang={lang} hijriYear={hijri.year}
           onClose={() => setShowDirectory(false)}

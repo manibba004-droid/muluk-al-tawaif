@@ -319,3 +319,37 @@ button.primary, .eventChoice {
   background: linear-gradient(180deg, #7e2a22, #5e1f18) !important;
   color: #f3e5c3 !important;
 }
+
+/* Title screen + endgame chronicle */
+.titleScreen {
+  position: fixed; inset: 0; z-index: 60; display: flex;
+  align-items: center; justify-content: center; overflow-y: auto;
+  background: rgba(16,13,10,.62); backdrop-filter: blur(2px) sepia(.3);
+}
+.titlePanel {
+  width: min(880px, 94vw); max-height: 94vh; overflow-y: auto;
+  background: linear-gradient(180deg, rgba(26,21,16,.97), rgba(18,15,12,.97));
+  border: 1px solid #9e7e43; outline: 1px solid #2a241d; outline-offset: 4px;
+  color: #e8dcc4; padding: 28px 34px; text-align: center;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px),
+    calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+}
+.titlePanel h1 { font-family: Cinzel, serif; letter-spacing: .14em; margin: 6px 0; }
+[dir="rtl"] .titlePanel h1 { font-family: Amiri, serif; letter-spacing: 0; }
+.titleSubtitle { color: #c6a15b; font-style: italic; }
+.titleOrnament { color: #c6a15b; display: flex; gap: 14px; justify-content: center; }
+.titleToggles, .titleActions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.titleActions { flex-direction: column; align-items: center; margin-top: 18px; }
+.titleActions button { min-width: 280px; padding: 12px 20px; font-size: 16px; }
+.eraTimeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.eraCard, .rulerCard {
+  background: #1c1712; color: #e8dcc4; border: 1px solid #5e4630; padding: 10px;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.eraCard.active, .rulerCard.active { border-color: #e8c766; background: #2c2114; }
+.rulerCards { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.rulerCard { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 150px; }
+.beginReign { margin-top: 16px; padding: 13px 42px; font-size: 17px; }
+.seedRow { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+.lineageRow { display: flex; gap: 14px; align-items: center; }
+@media (max-width: 700px) { .eraTimeline { grid-template-columns: repeat(2, 1fr); } }
