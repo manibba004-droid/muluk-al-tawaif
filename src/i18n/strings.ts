@@ -3,7 +3,7 @@ export const STRINGS = {
   en: {
     title: "Muluk al-Tawa'if", subtitle: 'Kings of the Taifas — Al-Andalus & the Maghreb',
     newGame: 'New game', bookmark: 'Bookmark', playAs: 'Play as', seed: 'Seed', start: 'Begin reign',
-    aiOnly: 'AI Only', inspectFactions: 'Inspect factions (Christian kingdoms are AI-only)',
+    aiOnly: 'AI Only', inspectFactions: 'Inspect factions (Christian & Maghreb powers are AI-only)',
     pause: 'Pause', play: 'Play', step: 'Step month', speed: 'Speed',
     treasury: 'Treasury', prestige: 'Prestige', provinces: 'Provinces', armies: 'Armies',
     dateCE: '{month} {year} CE', dateAH: '{month} {year} AH',
@@ -54,12 +54,16 @@ export const STRINGS = {
     'ev.regency': 'A regency crisis grips {a}: {ruler} holds power for a minor heir.',
     'ev.usurpation': '{ruler} usurped the throne of {a}!',
     'ev.royalMarriage': 'A royal marriage binds {a} and {b}.',
+    offerSulh: 'Offer sulh capitulation pact', sulhActive: 'Sulh pact (reduced taxes)',
+    'ev.sulhAccepted': '{province} capitulated to {a} under a sulh pact.',
+    'ev.sulhRefused': '{province} refused the sulh terms of {a}.',
+    'ev.musaArrived': 'Musa ibn Nusayr crossed the Strait with reinforcements. Rivalry with Tariq begins.',
 
   },
   ar: {
     title: 'ملوك الطوائف', subtitle: 'ملوك الطوائف — الأندلس والمغرب',
     newGame: 'لعبة جديدة', bookmark: 'السيناريو', playAs: 'العب بصفتك', seed: 'البذرة', start: 'ابدأ الحكم',
-    aiOnly: 'للذكاء الاصطناعي فقط', inspectFactions: 'فحص الدول (الممالك المسيحية للذكاء الاصطناعي فقط)',
+    aiOnly: 'للذكاء الاصطناعي فقط', inspectFactions: 'فحص الدول (الممالك المسيحية وقوى المغرب للذكاء الاصطناعي فقط)',
     pause: 'إيقاف', play: 'تشغيل', step: 'تقدّم شهراً', speed: 'السرعة',
     treasury: 'الخزينة', prestige: 'الهيبة', provinces: 'المقاطعات', armies: 'الجيوش',
     dateCE: '{month} {year} م', dateAH: '{month} {year} هـ',
@@ -109,6 +113,10 @@ export const STRINGS = {
     'ev.regency': 'أزمة وصاية في {a}: يمسك {ruler} بالسلطة لولي عهد قاصر.',
     'ev.usurpation': 'اغتصب {ruler} عرش {a}!',
     'ev.royalMarriage': 'ربط زواج ملكي بين {a} و{b}.',
+    offerSulh: 'عرض عهد الصلح والاستسلام', sulhActive: 'عهد صلح (ضرائب مخفضة)',
+    'ev.sulhAccepted': 'استسلمت {province} لـ{a} بموجب عهد صلح.',
+    'ev.sulhRefused': 'رفضت {province} شروط صلح {a}.',
+    'ev.musaArrived': 'عبر موسى بن نصير المضيق بالتعزيزات. بدأت المنافسة مع طارق.',
 
   },
 } as const;

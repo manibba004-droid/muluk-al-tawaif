@@ -23,8 +23,9 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
   if (!playerDef) throw new Error(`Unknown player faction: ${playerFaction}`);
   if (!playerDef.playable) {
     throw new Error(
-      `Faction "${playerFaction}" (${playerDef.nameEn}) is not playable: only Muslim states ` +
-      `(Andalusi Taifas and Maghreb polities) can be played; Christian kingdoms are AI-only.`,
+      `Faction "${playerFaction}" (${playerDef.nameEn}) is not playable: only Andalusi Muslim ` +
+      `polities (Taifas and the 92 AH expedition) can be played; Christian kingdoms and ` +
+      `Maghreb imperial powers are AI-only.`,
     );
   }
   const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
@@ -33,7 +34,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
-    mercenaries: [], log: [], dynasties: {}, marriages: [], almoravid: null, nextArmyId: 1, nextMercId: 1,
+    mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -49,6 +50,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
       id: seedProv.id, owner,
       garrison: 300 + seedProv.fortification * 160,
       food: 40 + seedProv.fortification * 18,
+      unrest: 0, sulhUntilTick: 0,
     };
   }
   for (const def of FACTIONS) {
@@ -60,6 +62,17 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
       id: state.nextArmyId++, faction: def.id, province: def.capital,
       strength: 900 + manpower * 110, besieging: null, mercenaryId: null, supplied: true,
     });
+  }
+  if (bookmark.id === '92ah') {
+    state.musa = { arrived: false, rivalry: 0 };
+    // Roderic's kingdom: vast, but fractured loyalty and split garrisons.
+    state.factions['visigoths']!.court = { nobles: 35, berbers: 30, saqaliba: 40, ulema: 25 };
+    for (const pid of provincesOf(state, 'visigoths')) {
+      state.provinces[pid]!.garrison = Math.round(state.provinces[pid]!.garrison * 0.6);
+      state.provinces[pid]!.unrest = 25;
+    }
+    const tariqArmy = state.armies.find((a) => a.faction === 'tariq');
+    if (tariqArmy) tariqArmy.strength = 7000;
   }
   return state;
 }
@@ -226,6 +239,11 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     }
     case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
     case 'royalMarriage': royalMarriage(s, cmd.from, cmd.to); break;
+    case 'offerSulh': {
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      if (army) offerSulh(s, army);
+      break;
+    }
   }
   return s;
 }
@@ -267,6 +285,34 @@ function moveArmy(s: GameState, army: Army, target: string): void {
   }
 }
 
+/**
+ * Sulh capitulation pact (modeled on the Pact of Tudmir): a weakened
+ * besieged province surrenders peacefully — immediate capture, garrison
+ * partly retained, low unrest, but reduced tax output for 60 months.
+ */
+function offerSulh(s: GameState, army: Army): void {
+  if (!army.besieging) return;
+  const prov = s.provinces[army.besieging]!;
+  const maxFood = 40 + (PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3) * 18;
+  const weakened = prov.garrison < army.strength * 0.6 || prov.food < maxFood * 0.5;
+  if (!weakened) return;
+  const acceptChance = prov.garrison < army.strength * 0.35 ? 1 : 0.7;
+  if (nextRandom(s) >= acceptChance) {
+    log(s, 'ev.sulhRefused', { a: army.faction, province: prov.id });
+    return;
+  }
+  const oldOwner = prov.owner;
+  prov.owner = army.faction;
+  prov.garrison = Math.max(150, Math.round(prov.garrison * 0.5));
+  prov.unrest = 10;
+  prov.sulhUntilTick = s.tick + 60;
+  army.besieging = null;
+  s.factions[army.faction]!.prestige = clamp(s.factions[army.faction]!.prestige + 2, 0, 100);
+  if (s.factions[oldOwner]) s.factions[oldOwner]!.prestige = clamp(s.factions[oldOwner]!.prestige - 2, 0, 100);
+  if (s.musa?.arrived && army.faction === 'tariq') s.musa.rivalry = clamp(s.musa.rivalry + 5, 0, 100);
+  log(s, 'ev.sulhAccepted', { a: army.faction, province: prov.id });
+}
+
 function royalMarriage(s: GameState, from: string, to: string): void {
   if (from === to || !s.factions[from]?.alive || !s.factions[to]?.alive) return;
   if (factionMarried(s.marriages, from, s.tick) || factionMarried(s.marriages, to, s.tick)) return;
@@ -304,7 +350,12 @@ function tickInPlace(s: GameState): void {
     if (!f.alive) continue;
     const provs = provincesOf(s, id);
     const taxMult = [0.65, 1, 1.45][f.taxRate]!;
-    const income = Math.round(provs.reduce((sum, pid) => sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0), 0) * 2.2 * taxMult);
+    const income = Math.round(provs.reduce((sum, pid) => {
+      const prov = s.provinces[pid]!;
+      const sulhFactor = prov.sulhUntilTick > s.tick ? 0.6 : 1; // sulh: lower tax output
+      const unrestFactor = 1 - prov.unrest / 200;
+      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * sulhFactor * unrestFactor;
+    }, 0) * 2.2 * taxMult);
     const upkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.006);
     f.treasury += income - upkeep;
     f.warExhaustion = clamp(f.warExhaustion - 1, 0, 100);
@@ -320,6 +371,7 @@ function tickInPlace(s: GameState): void {
       const p = s.provinces[pid]!;
       const besieged = s.armies.some((a) => a.besieging === pid);
       if (!besieged) p.food = clamp(p.food + 6, 0, 40 + (PROVINCE_BY_ID.get(pid)?.fortification ?? 3) * 18);
+      p.unrest = clamp(p.unrest - 1, 0, 100);
     }
   }
 
@@ -408,6 +460,10 @@ function tickInPlace(s: GameState): void {
         prov.owner = army.faction;
         prov.garrison = Math.max(200, Math.round(army.strength * 0.15));
         prov.food = 30;
+        prov.unrest = 60; // stormed: full plunder, high unrest
+        prov.sulhUntilTick = 0;
+        s.factions[army.faction]!.treasury += (PROVINCE_BY_ID.get(prov.id)?.wealth ?? 0) * 10;
+        if (s.musa?.arrived && army.faction === 'tariq') s.musa.rivalry = clamp(s.musa.rivalry + 5, 0, 100);
         army.besieging = null;
         s.factions[army.faction]!.prestige = clamp(s.factions[army.faction]!.prestige + 5, 0, 100);
         if (s.factions[oldOwner]) s.factions[oldOwner]!.prestige = clamp(s.factions[oldOwner]!.prestige - 5, 0, 100);
@@ -439,6 +495,27 @@ function tickInPlace(s: GameState): void {
     }
   }
   s.marriages = s.marriages.filter((m) => m.untilTick > s.tick);
+
+  // 92 AH: arrival of Musa ibn Nusayr (93 AH, or when Toledo/Córdoba is threatened).
+  if (s.bookmarkId === '92ah' && s.musa) {
+    const threatened = ['toledo', 'cordoba'].some((pid) =>
+      s.provinces[pid]!.owner === 'tariq' ||
+      s.armies.some((a) => a.faction === 'tariq' && a.besieging === pid));
+    if (!s.musa.arrived && (s.tick >= 12 || threatened)) {
+      s.musa.arrived = true;
+      s.musa.rivalry = 50;
+      s.armies.push({ id: s.nextArmyId++, faction: 'ifriqiya', province: 'algeciras', strength: 5000, besieging: null, mercenaryId: null, supplied: true });
+      s.leagues.push({ a: 'tariq', b: 'ifriqiya' });
+      addTruce(s, 'tariq', 'ifriqiya', 120);
+      log(s, 'ev.musaArrived', { a: 'ifriqiya', b: 'tariq' });
+    }
+    if (s.musa.arrived) {
+      // Command rivalry erodes the Damascus Mandate (ulema slot) loyalty.
+      const tariqCourt = s.factions['tariq']!.court;
+      tariqCourt.ulema = clamp(tariqCourt.ulema - s.musa.rivalry * 0.02, 0, 100);
+      s.musa.rivalry = clamp(s.musa.rivalry - 0.2, 0, 100);
+    }
+  }
 
   runAI(s);
 

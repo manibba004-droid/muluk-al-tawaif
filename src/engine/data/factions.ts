@@ -3,15 +3,15 @@ export type PolityGroup = 'andalusi_muslim' | 'maghreb_muslim' | 'christian_king
 export interface FactionDef {
   id: string; nameEn: string; nameAr: string; dynastyEn: string; dynastyAr: string;
   color: string; kind: FactionKind; capital: string; treasury: number; prestige: number; aggression: number;
-  /** Only Muslim polities (Andalusi Taifas and Maghreb states) are playable;
-   *  Christian kingdoms are active AI-only powers. */
+  /** Only Andalusi Muslim polities (Taifas + the 92 AH expedition) are playable;
+   *  Christian kingdoms and Maghreb imperial powers are active AI-only forces. */
   polityGroup: PolityGroup;
   playable: boolean;
 }
 const f = (id: string, nameEn: string, nameAr: string, dynastyEn: string, dynastyAr: string, color: string, kind: FactionKind, capital: string, treasury: number, prestige: number, aggression: number): FactionDef => ({
   id, nameEn, nameAr, dynastyEn, dynastyAr, color, kind, capital, treasury, prestige, aggression,
   polityGroup: kind === 'taifa' ? 'andalusi_muslim' : kind === 'maghreb' ? 'maghreb_muslim' : 'christian_kingdom',
-  playable: kind !== 'christian',
+  playable: kind === 'taifa',
 });
 
 export const FACTIONS: FactionDef[] = [
@@ -36,16 +36,36 @@ export const FACTIONS: FactionDef[] = [
   f('hammadids','Hammadids','بنو حماد','Hammadids','بنو حماد','#476b5d','maghreb','algiers',360,56,54),
   f('denia','Denia & Balearics','دانية والبليار','Mujahidids','المجاهديون','#4f8c7a','taifa','balearics',280,52,56),
   f('ceuta','Ceuta','سبتة','Barghawata / Suqut','برغواطة / سقوت','#6e7f4f','maghreb','ceuta',240,48,52),
+  // 92 AH / 711 CE factions (inactive in later bookmarks).
+  f('tariq','Tariq ibn Ziyad’s Expedition','حملة طارق بن زياد','Conquest Expedition','حملة الفتح','#2e6e5e','taifa','algeciras',300,60,85),
+  f('visigoths','Visigothic Kingdom of Toledo','مملكة القوط الغربيين بطليطلة','Visigoths','القوط الغربيون','#7a4a6e','christian','toledo',600,55,45),
+  f('holdouts','Northern Mountain Holdouts','معاقل الجبال الشمالية','Asturias / Cantabria','أشتوريش / قنطبرية','#5e6e7a','christian','asturias',180,50,55),
+  f('ifriqiya','Ifriqiya (Umayyad)','إفريقية (الأمويون)','Musa ibn Nusayr','موسى بن نصير','#476b5d','maghreb','fez',500,68,70),
 ];
 export const FACTION_BY_ID: ReadonlyMap<string, FactionDef> = new Map(FACTIONS.map((x) => [x.id, x]));
 
+export type CourtFactionKey = 'nobles' | 'berbers' | 'saqaliba' | 'ulema';
 export interface Bookmark {
   id: string; nameEn: string; nameAr: string; descEn: string; descAr: string;
   startYearCE: number; startMonth: number; // 1-12
   owners: Record<string, string>;
   playable: string[];
   almoravidDecision: boolean;
+  /** Era-accurate internal court groups, keyed by the engine's court slots. */
+  courtFactions: Record<CourtFactionKey, { en: string; ar: string }>;
 }
+const TAIFA_COURT: Bookmark['courtFactions'] = {
+  nobles: { en: 'Andalusi Nobles', ar: 'نبلاء الأندلس' },
+  berbers: { en: 'Berber Commanders', ar: 'قادة البربر' },
+  saqaliba: { en: 'Palace Guard (Saqaliba)', ar: 'حرس القصر (الصقالبة)' },
+  ulema: { en: 'Religious Scholars (Ulema)', ar: 'العلماء (الفقهاء)' },
+};
+const FATH_COURT: Bookmark['courtFactions'] = {
+  nobles: { en: 'Defected Visigothic Nobles', ar: 'نبلاء القوط المنشقون' },
+  berbers: { en: 'Berber Forces', ar: 'القوات البربرية' },
+  saqaliba: { en: 'Ifriqiyan Arab Jund', ar: 'جند العرب الإفريقي' },
+  ulema: { en: 'Damascus Caliphate Mandate', ar: 'تفويض خلافة دمشق' },
+};
 
 // 1031 ownership for every province.
 const owners1031: Record<string, string> = {
@@ -72,13 +92,34 @@ const owners1086: Record<string, string> = {
   tortosa:'zaragoza', lleida:'zaragoza',
 };
 
+const owners92: Record<string, string> = Object.fromEntries(
+  Object.keys(owners1031).map((pid) => [pid, 'visigoths']),
+);
+Object.assign(owners92, {
+  tangier: 'tariq', ceuta: 'tariq', algeciras: 'tariq',
+  galicia: 'holdouts', asturias: 'holdouts', navarre: 'holdouts',
+  rif: 'ifriqiya', sale: 'ifriqiya', meknes: 'ifriqiya', fez: 'ifriqiya',
+  melilla: 'ifriqiya', oujda: 'ifriqiya', tlemcen: 'ifriqiya', oran: 'ifriqiya',
+  algiers: 'ifriqiya', bejaia: 'ifriqiya', laghouat: 'ifriqiya',
+});
+
 export const BOOKMARKS: Bookmark[] = [
+  {
+    id: '92ah', nameEn: '92 AH / 711 CE — Al-Fath: Crossing of Tariq', nameAr: '٩٢ هـ / ٧١١ م — الفتح: عبور طارق بن زياد',
+    descEn: 'Tariq ibn Ziyad holds Tangier, Ceuta, and the Gibraltar bridgehead. Roderic’s Visigothic kingdom is vast but fractured — offer sulh capitulation pacts, or storm its fortresses. Musa ibn Nusayr will cross in 93 AH.',
+    descAr: 'يمسك طارق بن زياد بطنجة وسبتة ورأس جسر جبل طارق. مملكة لذريق القوطية واسعة لكنها ممزقة — اعرض عهود الصلح أو اقتحم حصونها. وسيعبر موسى بن نصير في ٩٣ هـ.',
+    startYearCE: 711, startMonth: 4, owners: owners92,
+    playable: ['tariq'],
+    almoravidDecision: false,
+    courtFactions: FATH_COURT,
+  },
   {
     id: 'fall-of-caliphate', nameEn: '422 AH / 1031 CE — Fall of the Caliphate', nameAr: '٤٢٢ هـ / ١٠٣١ م — سقوط الخلافة',
     descEn: 'Córdoba has fallen. Every city is a kingdom, and every kingdom is prey.',
     descAr: 'سقطت قرطبة، فصارت كل مدينة مملكة، وكل مملكة فريسة.',
     startYearCE: 1031, startMonth: 11, owners: owners1031,
-    playable: ['seville','cordoba','toledo','zaragoza','granada','badajoz','valencia','almeria','murcia','malaga','algeciras','silves','denia','almoravids','hammadids','ceuta'],
+    playable: ['seville','cordoba','toledo','zaragoza','granada','badajoz','valencia','almeria','murcia','malaga','algeciras','silves','denia'],
+    courtFactions: TAIFA_COURT,
     almoravidDecision: false,
   },
   {
@@ -86,7 +127,8 @@ export const BOOKMARKS: Bookmark[] = [
     descEn: 'Toledo has fallen to Alfonso VI. Pay the parias, fight alone — or call Yusuf ibn Tashfin across the Strait.',
     descAr: 'سقطت طليطلة بيد ألفونسو السادس. ادفع الجزية، أو قاتل وحيداً، أو استدعِ يوسف بن تاشفين عبر المضيق.',
     startYearCE: 1086, startMonth: 5, owners: owners1086,
-    playable: ['seville','zaragoza','granada','badajoz','valencia','almeria','denia','almoravids','hammadids','ceuta'],
+    playable: ['seville','zaragoza','granada','badajoz','valencia','almeria','denia'],
+    courtFactions: TAIFA_COURT,
     almoravidDecision: true,
   },
 ];

@@ -26,6 +26,10 @@ const RULERS_1031: Record<string, RulerSeed> = {
   almoravids: ['Yahya ibn Ibrahim', 'يحيى بن إبراهيم', 990, 1035, ['pious', 'warlike'], 60, h('Yahya ibn Umar', 'يحيى بن عمر', 1005)],
   hammadids: ['al-Qa’id ibn Hammad', 'القائد بن حماد', 995, 1028, ['just', 'diplomatic'], 62, h('Muhsin ibn al-Qa’id', 'محسن بن القائد', 1020)],
   ceuta: ['Suqut al-Barghawati', 'سقوت البرغواطي', 990, 1026, ['paranoid', 'warlike'], 52, null],
+  tariq: ['Tariq ibn Ziyad', 'طارق بن زياد', 670, 711, ['warlike', 'charismatic', 'pious'], 72, null],
+  visigoths: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid', 'greedy'], 42, null],
+  holdouts: ['Pelayo', 'بلاي', 685, 718, ['warlike', 'pious'], 58, h('Favila', 'فافيلا', 710)],
+  ifriqiya: ['Musa ibn Nusayr', 'موسى بن نصير', 640, 698, ['warlike', 'diplomatic', 'charismatic'], 76, h('Abd al-Aziz ibn Musa', 'عبد العزيز بن موسى', 680)],
 };
 
 const RULERS_1086: Record<string, RulerSeed> = {
@@ -50,9 +54,27 @@ const RULERS_1086: Record<string, RulerSeed> = {
   almoravids: ['Yusuf ibn Tashfin', 'يوسف بن تاشفين', 1009, 1061, ['pious', 'warlike', 'just'], 82, h('Ali ibn Yusuf', 'علي بن يوسف', 1083)],
   hammadids: ['al-Nasir ibn Alnas', 'الناصر بن علناس', 1035, 1062, ['diplomatic', 'scholarly', 'generous'], 66, h('al-Mansur ibn al-Nasir', 'المنصور بن الناصر', 1065)],
   ceuta: ['Ibrahim ibn Suqut', 'إبراهيم بن سقوت', 1030, 1058, ['warlike', 'paranoid'], 50, null],
+  tariq: ['Tariq ibn Ziyad', 'طارق بن زياد', 670, 711, ['warlike', 'charismatic', 'pious'], 72, null],
+  visigoths: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid', 'greedy'], 42, null],
+  holdouts: ['Pelayo', 'بلاي', 685, 718, ['warlike', 'pious'], 58, h('Favila', 'فافيلا', 710)],
+  ifriqiya: ['Musa ibn Nusayr', 'موسى بن نصير', 640, 698, ['warlike', 'diplomatic', 'charismatic'], 76, h('Abd al-Aziz ibn Musa', 'عبد العزيز بن موسى', 680)],
+};
+
+const RULERS_92: Record<string, RulerSeed> = {
+  ...RULERS_1031,
+  tariq: ['Tariq ibn Ziyad', 'طارق بن زياد', 670, 711, ['warlike', 'charismatic', 'pious'], 72, null],
+  visigoths: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid', 'greedy'], 42, null],
+  holdouts: ['Pelayo', 'بلاي', 685, 711, ['warlike', 'pious'], 58, h('Favila', 'فافيلا', 710)],
+  ifriqiya: ['Musa ibn Nusayr', 'موسى بن نصير', 640, 698, ['warlike', 'diplomatic', 'charismatic'], 76, h('Abd al-Aziz ibn Musa', 'عبد العزيز بن موسى', 680)],
+  seville: ['Visigothic Count of Seville', 'قومس إشبيلية القوطي', 670, 700, ['diplomatic', 'greedy'], 45, null],
+  cordoba: ['Visigothic Count of Córdoba', 'قومس قرطبة القوطي', 670, 700, ['just', 'scholarly'], 48, null],
+  toledo: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid'], 42, null],
+  granada: ['Visigothic Count of Elvira', 'قومس إلبيرة القوطي', 675, 700, ['paranoid', 'greedy'], 40, null],
+  murcia: ['Theodemir (Tudmir)', 'تدمير', 670, 700, ['diplomatic', 'just'], 55, null],
 };
 
 export const STARTING_RULERS: Record<string, Record<string, RulerSeed>> = {
+  '92ah': RULERS_92,
   'fall-of-caliphate': RULERS_1031,
   'eve-of-zallaqa': RULERS_1086,
 };

@@ -7,7 +7,7 @@ export interface FactionState {
   id: string; treasury: number; prestige: number; taxRate: 0 | 1 | 2;
   court: Record<CourtFactionId, number>; warExhaustion: number; alive: boolean;
 }
-export interface ProvinceState { id: string; owner: string; garrison: number; food: number }
+export interface ProvinceState { id: string; owner: string; garrison: number; food: number; unrest: number; sulhUntilTick: number }
 export interface Army {
   id: number; faction: string; province: string; strength: number;
   besieging: string | null; mercenaryId: number | null; supplied: boolean;
@@ -30,6 +30,7 @@ export interface GameState {
   armies: Army[]; tributes: Tribute[]; truces: Truce[]; leagues: League[];
   mercenaries: Mercenary[]; log: GameEvent[];
   dynasties: Record<string, DynastyState>; marriages: Marriage[];
+  musa: { arrived: boolean; rivalry: number } | null; // 92 AH command rivalry
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -43,4 +44,5 @@ export type Command =
   | { type: 'hireMercenaries'; faction: string }
   | { type: 'moveArmy'; armyId: number; target: string }
   | { type: 'callAlmoravids'; faction: string }
-  | { type: 'royalMarriage'; from: string; to: string };
+  | { type: 'royalMarriage'; from: string; to: string }
+  | { type: 'offerSulh'; armyId: number };

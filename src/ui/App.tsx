@@ -23,10 +23,10 @@ const provinceName = (lang: Lang, id: string) => {
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [bookmarkId, setBookmarkId] = useState(BOOKMARKS[0]!.id);
-  const [player, setPlayer] = useState('seville');
+  const [player, setPlayer] = useState('tariq');
   const [seed, setSeed] = useState('zallaqa-1086');
-  const [state, setState] = useState<GameState>(() => createGame(BOOKMARKS[0]!.id, 'seville', 'zallaqa-1086'));
-  const [selected, setSelected] = useState<string | null>('seville');
+  const [state, setState] = useState<GameState>(() => createGame(BOOKMARKS[0]!.id, 'tariq', 'zallaqa-1086'));
+  const [selected, setSelected] = useState<string | null>('algeciras');
   const [previewFaction, setPreviewFaction] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(900);
@@ -43,6 +43,9 @@ export default function App() {
   }, [playing, speed]);
 
   const bookmark = BOOKMARKS.find((b) => b.id === bookmarkId) ?? BOOKMARKS[0]!;
+  const stateBookmark = BOOKMARKS.find((b) => b.id === state.bookmarkId) ?? BOOKMARKS[0]!;
+  const courtLabel = (court: string) =>
+    stateBookmark.courtFactions[court as keyof typeof stateBookmark.courtFactions]?.[lang] ?? court;
   const playableOptions = bookmark.playable.filter((id) => FACTION_BY_ID.get(id)?.playable);
   const bookmarkFactions = FACTIONS.filter((f) => Object.values(bookmark.owners).includes(f.id));
   const previewIsAiOnly = previewFaction !== null && !FACTION_BY_ID.get(previewFaction)?.playable;
@@ -75,7 +78,7 @@ export default function App() {
     if (typeof params.a === 'string') resolved.a = factionName(lang, params.a);
     if (typeof params.b === 'string') resolved.b = factionName(lang, params.b);
     if (typeof params.province === 'string') resolved.province = provinceName(lang, params.province);
-    if (typeof params.faction === 'string') resolved.faction = t(lang, params.faction as StringKey);
+    if (typeof params.faction === 'string') resolved.faction = courtLabel(params.faction);
     if (typeof params.rulerEn === 'string') resolved.ruler = lang === 'ar' ? String(params.rulerAr ?? params.rulerEn) : params.rulerEn;
     return t(lang, key as StringKey, resolved);
   };
@@ -191,7 +194,7 @@ export default function App() {
             })()}
             {COURT_FACTIONS.map((court) => (
               <div key={court} className="courtRow">
-                <span>{t(lang, court)}</span>
+                <span>{courtLabel(court)}</span>
                 <div className="bar"><div style={{ width: `${me.court[court]}%` }} className={me.court[court] < 25 ? 'danger' : ''} /></div>
                 <b>{Math.round(me.court[court])}</b>
                 <button disabled={me.treasury < 40} onClick={() => dispatch({ type: 'appease', faction: state.playerFaction, court })}>
@@ -298,6 +301,17 @@ export default function App() {
                 {t(lang, 'moveArmyHere')} ({marchable.strength})
               </button>
             )}
+            {selected && selState && selState.sulhUntilTick > state.tick && (
+              <p className="desc">{t(lang, 'sulhActive')}</p>
+            )}
+            {selected && (() => {
+              const besieger = state.armies.find((a) => a.faction === state.playerFaction && a.besieging === selected);
+              return besieger ? (
+                <button className="primary" onClick={() => dispatch({ type: 'offerSulh', armyId: besieger.id })}>
+                  {t(lang, 'offerSulh')}
+                </button>
+              ) : null;
+            })()}
           </section>
           <section className="chronicle">
             <h2>{t(lang, 'chronicle')}</h2>

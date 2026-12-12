@@ -165,24 +165,27 @@ describe('E. localization parity', () => {
   });
 });
 
-describe('F. only Muslim states are playable', () => {
-  it('every playable faction in every bookmark is a Muslim polity', () => {
+describe('F. only Andalusi Muslim polities are playable', () => {
+  it('every playable faction in every bookmark is an Andalusi Muslim polity', () => {
     for (const b of BOOKMARKS) {
       expect(b.playable.length).toBeGreaterThan(0);
       for (const id of b.playable) {
         const def = FACTION_BY_ID.get(id)!;
         expect(def.playable, `${b.id}:${id}`).toBe(true);
-        expect(['andalusi_muslim', 'maghreb_muslim'], `${b.id}:${id}`).toContain(def.polityGroup);
+        expect(def.polityGroup, `${b.id}:${id}`).toBe('andalusi_muslim');
       }
     }
   });
-  it('every Christian kingdom has playable === false and runs as AI-only', () => {
+  it('every Christian kingdom and Maghreb power has playable === false and runs as AI-only', () => {
     const christians = FACTIONS.filter((f) => f.polityGroup === 'christian_kingdom');
-    expect(christians.map((f) => f.id).sort()).toEqual(['aragon', 'barcelona', 'castile', 'leon', 'navarre']);
+    expect(christians.map((f) => f.id).sort()).toEqual(['aragon', 'barcelona', 'castile', 'holdouts', 'leon', 'navarre', 'visigoths']);
     for (const f of christians) expect(f.playable, f.id).toBe(false);
     for (const f of FACTIONS) {
-      expect(f.playable, f.id).toBe(f.polityGroup !== 'christian_kingdom');
+      expect(f.playable, f.id).toBe(f.polityGroup === 'andalusi_muslim');
     }
+    const maghreb = FACTIONS.filter((f) => f.polityGroup === 'maghreb_muslim');
+    expect(maghreb.map((f) => f.id).sort()).toEqual(['almoravids', 'ceuta', 'hammadids', 'ifriqiya']);
+    for (const f of maghreb) expect(f.playable, f.id).toBe(false);
     // Christian kingdoms still exist on the map and act through the AI.
     let s = createGame('fall-of-caliphate', 'seville', 'ai-only');
     expect(Object.values(s.provinces).some((p) => p.owner === 'castile')).toBe(true);
@@ -190,13 +193,13 @@ describe('F. only Muslim states are playable', () => {
     expect(s.factions['castile']!.alive).toBe(true);
   });
   it('initializing a game with a non-playable faction is rejected', () => {
-    for (const id of ['leon', 'castile', 'aragon', 'navarre', 'barcelona']) {
+    for (const id of ['leon', 'castile', 'aragon', 'navarre', 'barcelona', 'almoravids', 'hammadids', 'ceuta', 'visigoths', 'holdouts', 'ifriqiya']) {
       expect(() => createGame('fall-of-caliphate', id, 'x'), id).toThrowError(/not playable.*AI-only/);
       expect(() => createGame('eve-of-zallaqa', id, 'x'), id).toThrowError(/not playable/);
     }
     expect(() => createGame('fall-of-caliphate', 'no-such-faction', 'x')).toThrowError(/Unknown player faction/);
     expect(() => createGame('fall-of-caliphate', 'granada', 'x')).not.toThrow();
-    expect(() => createGame('eve-of-zallaqa', 'almoravids', 'x')).not.toThrow();
+    expect(() => createGame('92ah', 'tariq', 'x')).not.toThrow();
   });
   it('AI-only label exists in English and Arabic', () => {
     expect(STRINGS.en.aiOnly).toBe('AI Only');
