@@ -267,9 +267,9 @@ export default function App() {
       rows: [{ label: t(lang, 'hud.upkeep'), value: `-${upkeep}`, tone: 'negative' }],
       total: fmtDelta(-upkeep) },
     { id: 'domain', icon: 'citadel', labelKey: 'hud.domain', value: `${myProvinces.length}`,
-      delta: fmtDelta(taxIncome),
+      delta: '',
       rows: [{ label: t(lang, 'hud.tax'), value: `+${taxIncome}`, tone: 'positive' }],
-      total: fmtDelta(taxIncome) },
+      total: `${myProvinces.length}` },
   ];
   const hudAlerts: HudAlert[] = [];
   if (heirCharacter && heirCharacter.spouseIds.length === 0) {

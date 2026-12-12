@@ -107,7 +107,7 @@ export default function TitleScreen(props: Props) {
               {preview.ruler && (
                 <PortraitSvg character={preview.ruler}
                   age={Math.max(0, preview.hijriYear - preview.ruler.birthYearHijri)}
-                  rank="ruler" size={72} />
+                  rank="ruler" size={56} />
               )}
               <div className="dossierText">
                 <strong>{preview.ruler
@@ -127,19 +127,19 @@ export default function TitleScreen(props: Props) {
                   .map((trait) => t(lang, `trait.${trait}` as StringKey)).join(' · ')}</span>
               </div>
             </div>
-            <button className="seedToggle" onClick={() => setShowSeed((v) => !v)}>
-              {t(lang, 'seed')}
-            </button>
-            {showSeed && (
-              <div className="seedRow">
-                <input value={seed} onChange={(e) => setSeed(e.target.value)}
-                  aria-label={t(lang, 'seed')} />
-                <button onClick={() => setSeed(`seed-${Math.floor(performance.now()) % 100000}`)}>
-                  {t(lang, 'title.randomSeed')}
-                </button>
-              </div>
-            )}
             <div className="beginRow">
+              <button className="seedToggle" onClick={() => setShowSeed((v) => !v)}>
+                {t(lang, 'seed')}
+              </button>
+              {showSeed && (
+                <>
+                  <input value={seed} onChange={(e) => setSeed(e.target.value)}
+                    aria-label={t(lang, 'seed')} />
+                  <button onClick={() => setSeed(`seed-${Math.floor(performance.now()) % 100000}`)}>
+                    {t(lang, 'title.randomSeed')}
+                  </button>
+                </>
+              )}
               <button className="primary beginReign"
                 onClick={() => props.onBegin(bookmarkId, faction, seed)}>
                 {t(lang, 'start')}
