@@ -3,6 +3,7 @@ import type { Character, CourtOffice } from '../engine/characters';
 import { getChildren } from '../engine/characters';
 import type { GameState } from '../engine/types';
 import { t, type Lang, type StringKey } from '../i18n/strings';
+import PortraitSvg from './portraits/PortraitSvg';
 
 type Tab = 'dynasty' | 'commanders' | 'scholars' | 'all';
 const OFFICES: { id: CourtOffice; key: StringKey }[] = [
@@ -71,6 +72,9 @@ export function CharacterDirectory({ state, lang, hijriYear, onAssign, onAppoint
             {filtered.map((c) => (
               <li key={c.id}>
                 <button className="charRow" onClick={() => setSelectedId(c.id)}>
+                  <PortraitSvg character={c} age={Math.max(0, hijriYear - c.birthYearHijri)}
+                    rank={c.role === 'ruler' ? 'ruler' : 'courtier'}
+                    opinion={Math.round(c.loyalty - 50)} size={44} />
                   <b>{name(c)}</b>
                   <span>{c.title ? (lang === 'ar' ? c.title.ar : c.title.en) : c.role} · {hijriYear - c.birthYearHijri}
                     {c.isClaimant ? ` · ${t(lang, 'claimant')}` : ''}</span>

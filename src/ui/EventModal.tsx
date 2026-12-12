@@ -1,5 +1,7 @@
 import type { HistoricalEvent, EventEffect } from '../engine/events';
 import { t, type Lang, type StringKey } from '../i18n/strings';
+import type { Character } from '../engine/characters';
+import PortraitSvg from './portraits/PortraitSvg';
 
 function effectPreview(lang: Lang, effect: EventEffect, courtLabel: (c: string) => string): string | null {
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
@@ -18,16 +20,35 @@ function effectPreview(lang: Lang, effect: EventEffect, courtLabel: (c: string) 
   }
 }
 
-export function EventModal({ event, lang, dateLabel, courtLabel, onChoice }: {
+export function EventModal({ event, lang, dateLabel, courtLabel, onChoice, characters, hijriYear }: {
   event: HistoricalEvent;
   lang: Lang;
   dateLabel: string;
   courtLabel: (court: string) => string;
   onChoice: (choiceIndex: number) => void;
+  characters?: Record<string, Character>;
+  hijriYear?: number;
 }) {
+  const reacting = (event.characterIds ?? [])
+    .map((id) => characters?.[id])
+    .filter((c): c is Character => !!c && c.alive)
+    .slice(0, 2);
   return (
     <div className="eventOverlay" role="dialog" aria-modal="true">
       <div className="eventModal">
+        <div className="eventBanner" aria-hidden="true">
+          <span>✦ ✦ ✦</span><span>☪</span>
+        </div>
+        {reacting.length > 0 && (
+          <div className="eventPortraits">
+            {reacting.map((character, i) => (
+              <PortraitSvg key={character.id} character={character}
+                age={Math.max(0, (hijriYear ?? character.birthYearHijri + 30) - character.birthYearHijri)}
+                rank={i === 0 && character.role === 'ruler' ? 'ruler' : 'courtier'}
+                opinion={Math.round(character.loyalty - 50)} size={76} />
+            ))}
+          </div>
+        )}
         <p className="eventDate">{dateLabel}</p>
         <h2>{t(lang, event.titleKey as StringKey)}</h2>
         <p className="eventDesc">{t(lang, event.descKey as StringKey)}</p>

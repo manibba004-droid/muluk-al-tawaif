@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import MapCanvas from '../map/MapCanvas';
-import MapModeBar, { MAP_MODES, type MapMode } from './MapModeBar';
+import { MAP_MODES, type MapMode } from './MapModeBar';
+import HudLayout, { type DrawerId, type HudAlert, type HudResource } from './HudLayout';
 import { BOOKMARKS, FACTIONS, FACTION_BY_ID } from '../engine/data/factions';
 import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
@@ -99,6 +100,108 @@ export default function App() {
     if (typeof params.choice === 'string') resolved.choice = t(lang, params.choice as StringKey);
     if (typeof params.rulerEn === 'string') resolved.ruler = lang === 'ar' ? String(params.rulerAr ?? params.rulerEn) : params.rulerEn;
     return t(lang, key as StringKey, resolved);
+  };
+
+  const playerDynasty = state.dynasties[state.playerFaction]!;
+  const rulerCharacter = Object.values(state.characters).find(
+    (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler') ??
+    Object.values(state.characters).find((c) => c.alive && c.factionId === state.playerFaction) ?? null;
+  const spouseCharacter = rulerCharacter
+    ? state.characters[rulerCharacter.spouseIds[0] ?? ''] ?? null : null;
+  const heirCharacter = rulerCharacter
+    ? Object.values(state.characters).find(
+        (c) => c.alive && (c.fatherId === rulerCharacter.id || c.motherId === rulerCharacter.id)) ?? null
+    : null;
+  const myProvinces = provincesOf(state, state.playerFaction);
+  const taxIncome = myProvinces.reduce((sum, pid) => sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0), 0);
+  const pariasOut = state.tributes.filter((tr) => tr.payer === state.playerFaction)
+    .reduce((sum, tr) => sum + tr.amount, 0);
+  const pariasIn = state.tributes.filter((tr) => tr.receiver === state.playerFaction)
+    .reduce((sum, tr) => sum + tr.amount, 0);
+  const armyStrength = state.armies.filter((a) => a.faction === state.playerFaction)
+    .reduce((sum, a) => sum + a.strength, 0);
+  const upkeep = Math.round(armyStrength / 900 + state.mercenaries
+    .filter((m) => m.employer === state.playerFaction).reduce((sum, m) => sum + m.wage, 0));
+  const goldDelta = taxIncome + pariasIn - pariasOut - upkeep;
+  const fmtDelta = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}${t(lang, 'hud.perMonth')}`;
+  const hudResources: HudResource[] = [
+    { id: 'gold', icon: '◉', labelKey: 'hud.dinars', value: `${Math.round(me.treasury)}`,
+      delta: fmtDelta(goldDelta),
+      rows: [
+        { label: t(lang, 'hud.tax'), value: `+${taxIncome.toFixed(1)}`, tone: 'positive' },
+        { label: t(lang, 'hud.parias'), value: `${(pariasIn - pariasOut).toFixed(1)}`,
+          tone: pariasIn >= pariasOut ? 'positive' : 'negative' },
+        { label: t(lang, 'hud.upkeep'), value: `-${upkeep.toFixed(1)}`, tone: 'negative' },
+      ],
+      total: fmtDelta(goldDelta) },
+    { id: 'prestige', icon: '♜', labelKey: 'prestige', value: `${Math.round(me.prestige)}`,
+      delta: fmtDelta(me.prestige / 60),
+      rows: [{ label: t(lang, 'prestige'), value: `${Math.round(me.prestige)}` }],
+      total: fmtDelta(me.prestige / 60) },
+    { id: 'piety', icon: '☪', labelKey: 'hud.piety',
+      value: `${Math.round(playerDynasty.ruler.legitimacy)}`, delta: fmtDelta(0.4),
+      rows: [{ label: t(lang, 'legitimacy'), value: `${Math.round(playerDynasty.ruler.legitimacy)}` }],
+      total: fmtDelta(0.4) },
+    { id: 'army', icon: '⚔', labelKey: 'hud.army', value: `${armyStrength}`,
+      delta: fmtDelta(-upkeep),
+      rows: [{ label: t(lang, 'hud.upkeep'), value: `-${upkeep}`, tone: 'negative' }],
+      total: fmtDelta(-upkeep) },
+    { id: 'domain', icon: '♟', labelKey: 'hud.domain', value: `${myProvinces.length}`,
+      delta: fmtDelta(taxIncome),
+      rows: [{ label: t(lang, 'hud.tax'), value: `+${taxIncome}`, tone: 'positive' }],
+      total: fmtDelta(taxIncome) },
+  ];
+  const hudAlerts: HudAlert[] = [];
+  if (heirCharacter && heirCharacter.spouseIds.length === 0) {
+    hudAlerts.push({ id: 'heir', labelKey: 'hud.alertHeir', drawer: 'characters' });
+  }
+  const offices = new Set(Object.values(state.characters)
+    .filter((c) => c.factionId === state.playerFaction && c.courtOffice).map((c) => c.courtOffice));
+  if (offices.size < 4) hudAlerts.push({ id: 'office', labelKey: 'hud.alertOffice', drawer: 'court' });
+  if (state.armies.some((a) => a.besieging && (a.faction === state.playerFaction ||
+      state.provinces[a.besieging]?.owner === state.playerFaction))) {
+    hudAlerts.push({ id: 'siege', labelKey: 'hud.alertSiege', drawer: 'military' });
+  }
+  if (COURT_FACTIONS.some((court) => me.court[court] < 32)) {
+    hudAlerts.push({ id: 'loyalty', labelKey: 'hud.alertLoyalty', drawer: 'court' });
+  }
+  if (caliphateEligible(state)) {
+    hudAlerts.push({ id: 'decision', labelKey: 'hud.alertDecision', drawer: 'decisions' });
+  }
+  const drawerContent = (drawer: DrawerId) => {
+    switch (drawer) {
+      case 'realm': return (<>
+        <p>{factionName(lang, state.playerFaction)} — {myProvinces.length} {t(lang, 'provinces')}</p>
+        <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
+      </>);
+      case 'military': return (<>
+        <p>{t(lang, 'hud.army')}: {armyStrength}</p>
+        <p>{t(lang, 'hud.upkeep')}: -{upkeep}{t(lang, 'hud.perMonth')}</p>
+        <button disabled={me.treasury < 120}
+          onClick={() => dispatch({ type: 'hireMercenaries', faction: state.playerFaction })}>
+          {t(lang, 'hireMercs')}
+        </button>
+      </>);
+      case 'court': return (<>
+        {COURT_FACTIONS.map((court) => (
+          <p key={court}>{courtLabel(court)}: {Math.round(me.court[court])}</p>
+        ))}
+      </>);
+      case 'intrigue': return (<>
+        <p>{t(lang, 'hud.alertLoyalty')}: {Math.min(...COURT_FACTIONS.map((c) => Math.round(me.court[c])))}</p>
+        <p>{state.flags.length} ✦</p>
+      </>);
+      case 'characters': return (<>
+        <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
+        {rulerCharacter && <p>{lang === 'ar' ? rulerCharacter.name.ar : rulerCharacter.name.en}</p>}
+      </>);
+      case 'decisions': return (<>
+        {caliphateEligible(state)
+          ? <button onClick={() => dispatch({ type: 'proclaimCaliphate' })}>{t(lang, 'proclaimCaliphate')}</button>
+          : <p>—</p>}
+        <p>{lang === 'ar' ? stateBookmark.nameAr : stateBookmark.nameEn}</p>
+      </>);
+    }
   };
 
   return (
@@ -315,7 +418,21 @@ export default function App() {
 
         <div className="mapStage">
           <MapCanvas state={state} lang={lang} selected={selected} onSelect={setSelected} mode={mapMode} />
-          <MapModeBar lang={lang} mode={mapMode} onChange={setMapMode} />
+          <HudLayout lang={lang}
+            ruler={rulerCharacter}
+            rulerAge={rulerAge(playerDynasty.ruler, state.yearCE)}
+            rulerRank={state.flags.includes('caliphate_proclaimed') || state.bookmarkId === '366ah' ? 'caliph' : 'ruler'}
+            spouse={spouseCharacter} heir={heirCharacter}
+            stress={Math.min(300, me.warExhaustion * 3)}
+            resources={hudResources} alerts={hudAlerts}
+            dateAH={t(lang, 'dateAH', { month: monthsAH[hijri.month - 1] ?? '', year: hijri.year })}
+            dateCE={t(lang, 'dateCE', { month: monthsCE[state.monthCE - 1] ?? '', year: state.yearCE })}
+            playing={playing} speed={speed} mapMode={mapMode}
+            drawerContent={drawerContent}
+            onTogglePlay={() => setPlaying((p) => !p)}
+            onStep={() => dispatch({ type: 'tick' })}
+            onSpeed={setSpeed} onMapMode={setMapMode}
+            onOpenCharacters={() => setShowDirectory(true)} />
         </div>
 
         <aside className="panel">
@@ -396,7 +513,7 @@ export default function App() {
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
         return ev ? (
-          <EventModal event={ev} lang={lang} courtLabel={courtLabel}
+          <EventModal event={ev} lang={lang} courtLabel={courtLabel} characters={state.characters} hijriYear={hijri.year}
             dateLabel={`${monthsAH[hijri.month - 1]} ${hijri.year} ${lang === 'ar' ? 'هـ' : 'AH'} · ${monthsCE[state.monthCE - 1]} ${state.yearCE} ${lang === 'ar' ? 'م' : 'CE'}`}
             onChoice={(choiceIndex) => dispatch({ type: 'eventChoice', choiceIndex })} />
         ) : null;
