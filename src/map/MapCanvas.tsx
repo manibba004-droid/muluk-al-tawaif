@@ -7,7 +7,9 @@ import type { GameState } from '../engine/types';
 import { t, type Lang } from '../i18n/strings';
 import { drawTerrain } from './terrainLayer';
 import { buildBorderTopology, classifyBorders, drawBorders } from './borderRenderer';
-import { clampView, fitView, panBy, pinchView, zoomAt, type View } from './camera';
+import { clampView, fitView, panBy, pinchView, visibleBounds, wheelFactor, zoomAt, type View } from './camera';
+import { aabbContainsPoint } from './spatialIndex';
+import { HOLDING_BY_ID } from '../engine/data/holdings';
 import { decodePickPixel, encodePickColor, pickSurface, worldToPick } from './picking';
 import { avoidCollisions, lodAlphas, realmClusters } from './labelLayout';
 import {
@@ -436,9 +438,11 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       }
     }
     // Holdings layer: split-province sub-territory + settlement markers.
+    const cullBounds = visibleBounds(view, canvas.width, canvas.height);
     for (const holding of Object.values(state.holdings ?? {})) {
       const seedProv = ORGANIC.find((p) => p.id === holding.provinceId);
       if (!seedProv) continue;
+      if (!aabbContainsPoint(cullBounds, seedProv.lon + holding.dx, seedProv.lat + holding.dy)) continue;
       const [hx, hy] = toScreen(seedProv.lon + holding.dx, seedProv.lat + holding.dy);
       const split = holding.ownerId !== state.provinces[holding.provinceId]?.owner;
       if (split) {
@@ -454,6 +458,12 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         ctx.fillStyle = holding.type === 'mina' ? '#2e5f6e' : '#3a2c18';
         ctx.fill();
         ctx.strokeStyle = 'rgba(248,240,218,0.9)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      if (view.scale > 260) {
+        ctx.font = '600 11px Georgia, serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(35,24,12,0.95)';
+        const seed = HOLDING_BY_ID.get(holding.id);
+        if (seed) ctx.fillText(lang === 'ar' ? seed.nameAr : seed.nameEn, hx, hy - 8);
       }
     }
     // LOD labels: realm names (macro) cross-fading to province names.
@@ -680,7 +690,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
           const { w, h, rect } = wrapSize();
           viewRef.current = zoomAt(viewRef.current,
             e.clientX - rect.left, e.clientY - rect.top,
-            e.deltaY < 0 ? 1.15 : 1 / 1.15, w, h, BOUNDS);
+            wheelFactor(e.deltaY), w, h, BOUNDS);
           redraw();
         }}
         onTouchStart={(e) => {

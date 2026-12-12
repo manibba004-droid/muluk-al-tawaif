@@ -3,7 +3,7 @@ export interface View { scale: number; ox: number; oy: number }
 export interface WorldBounds { minX: number; minY: number; maxX: number; maxY: number }
 
 export const MIN_SCALE = 18;
-export const MAX_SCALE = 420;
+export const MAX_SCALE = 1100;
 
 export function fitView(w: number, h: number, b: WorldBounds): View {
   const scale = Math.min(w / (b.maxX - b.minX), h / (b.maxY - b.minY)) * 0.98;
@@ -82,3 +82,32 @@ export function flyToView(fly: FlyTo, now: number): { view: View; done: boolean 
     done: t >= 1,
   };
 }
+
+export const screenToWorld = (view: View, mx: number, my: number) => ({
+  x: (mx - view.ox) / view.scale,
+  y: (my - view.oy) / view.scale,
+});
+
+export function visibleBounds(view: View, w: number, h: number, bleed = 0.5) {
+  const topLeft = screenToWorld(view, -w * bleed * 0.1, -h * bleed * 0.1);
+  const bottomRight = screenToWorld(view, w * (1 + bleed * 0.1), h * (1 + bleed * 0.1));
+  return {
+    minX: Math.min(topLeft.x, bottomRight.x),
+    minY: Math.min(topLeft.y, bottomRight.y),
+    maxX: Math.max(topLeft.x, bottomRight.x),
+    maxY: Math.max(topLeft.y, bottomRight.y),
+  };
+}
+
+/** Normalized wheel delta: identical feel for trackpads and notched wheels. */
+export const wheelFactor = (deltaY: number): number =>
+  Math.exp(-Math.max(-120, Math.min(120, deltaY)) * 0.0016);
+
+/** Crisp stroke width at any zoom. */
+export const zoomStroke = (basePx: number, zoomRatio: number): number =>
+  basePx / Math.pow(Math.max(1, zoomRatio), 0.72);
+
+export type ZoomTier = 'macro' | 'regional' | 'local' | 'closeup';
+export const zoomTier = (zoomRatio: number): ZoomTier =>
+  zoomRatio >= 6 ? 'closeup' : zoomRatio >= 3.5 ? 'local'
+    : zoomRatio >= 1.8 ? 'regional' : 'macro';
