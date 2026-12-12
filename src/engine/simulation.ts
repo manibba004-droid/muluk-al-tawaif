@@ -25,9 +25,12 @@ import { addDread, dreadTick } from './dread';
 import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyranny';
 import { activityChoice, activityDayTick, startActivity } from './activities';
 import { enforceSoftCap, seedExtendedFamilies } from './population';
-import { appointGovernor, dismissGovernor, governorsTick, remittanceEfficiency } from './governors';
+import { appointGovernor, dismissGovernor, governorsTick } from './governors';
 import { hireWanderer, seedWanderers, wanderersTick } from './wanderers';
-import { populationModifier, provincePopTick, seedProvincePop } from './provincePop';
+import { provincePopTick, seedProvincePop } from './provincePop';
+import { buildWork } from './agriculture';
+import { autumnHarvest, famineChoice, rollWeather } from './harvest';
+import { borrowLoan, computeMonthlyBudget, debaseDinars, loansTick, repayLoan } from './treasury';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -615,6 +618,17 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       dismissGovernor(s, cmd.provinceId, (k, p) => log(s, k, p)); break;
     case 'hireWanderer':
       hireWanderer(s, cmd.characterId, (k, p) => log(s, k, p)); break;
+    case 'setTaxPolicy': {
+      const policyIndex = { lenient: 0, standard: 1, harsh: 2 } as const;
+      s.factions[s.playerFaction]!.taxRate = policyIndex[cmd.policy];
+      break;
+    }
+    case 'borrowLoan': borrowLoan(s, s.playerFaction, cmd.amount); break;
+    case 'repayLoan': repayLoan(s, s.playerFaction); break;
+    case 'debaseDinars':
+      debaseDinars(s, s.playerFaction, (k, p) => log(s, k, p)); break;
+    case 'famineChoice': famineChoice(s, cmd.choice, (k, p) => log(s, k, p)); break;
+    case 'buildWork': buildWork(s, cmd.provinceId, cmd.work); break;
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -959,6 +973,10 @@ function stepDayInPlace(s: GameState): void {
   const bookmark = BOOKMARKS.find((b) => b.id === s.bookmarkId) ?? BOOKMARKS[0]!;
   const date = gregorianFromTotalDays(bookmark.startYearCE, bookmark.startMonth, s.totalDays);
   s.yearCE = date.year; s.monthCE = date.month; s.dayCE = date.day;
+  if (date.month === 4 && date.day === 1) rollWeather(s);
+  if (date.month === 10 && date.day === 1) {
+    autumnHarvest(s, (key, params) => log(s, key, params));
+  }
 
   // Multi-day army movement with 50% movement lock.
   for (const army of [...s.armies]) {
@@ -1034,6 +1052,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   wanderersTick(s);
   provincePopTick(s);
   enforceSoftCap(s);
+  loansTick(s, (key, params) => log(s, key, params));
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {
@@ -1057,21 +1076,9 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
     const f = s.factions[id]!;
     if (!f.alive) continue;
     const provs = provincesOf(s, id);
-    const taxMult = [0.65, 1, 1.45][f.taxRate]!;
-    const income = Math.round(provs.reduce((sum, pid) => {
-      const prov = s.provinces[pid]!;
-      const sulhFactor = prov.sulhUntilTick > s.tick ? 0.6 : 1; // sulh: lower tax output
-      const unrestFactor = 1 - prov.unrest / 200;
-      const irrigation = s.provinceUpgrades?.[pid]?.irrigation ?? 0;
-      return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * (1 + irrigation * 0.25) * sulhFactor * unrestFactor
-        * remittanceEfficiency(s, pid) * populationModifier(s, pid);
-    }, 0) * 2.2 * taxMult * (Object.values(s.characters).some((c) => c.alive && c.factionId === id && c.courtOffice === 'vizier') ? 1.05 : 1));
-    const armyUpkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.004);
-    const courtAdmin = Math.round(4 + provs.length * 3 + f.prestige * 0.1 + Math.max(0, f.treasury - 1500) * 0.025);
-    const campaignCost = s.armies.filter((a) => a.faction === id &&
-      s.provinces[a.province]?.owner !== id).length * 9;
-    const upkeep = armyUpkeep + courtAdmin + campaignCost;
-    f.treasury += income - upkeep;
+    const budget = computeMonthlyBudget(s, id);
+    const upkeep = budget.expenses;
+    f.treasury += budget.net;
     // AI fiscal discipline: disband mercenaries in peacetime / low reserves.
     if (id !== s.playerFaction) {
       const atWar = (s.wars ?? []).some((w) => w.a === id || w.b === id) ||
@@ -1121,7 +1128,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   for (const t of [...s.tributes].sort((x, y) => x.payer.localeCompare(y.payer))) {
     if (t.untilTick <= s.tick) { s.tributes = s.tributes.filter((x) => x !== t); continue; }
     const payer = s.factions[t.payer]!, receiver = s.factions[t.receiver]!;
-    if (payer.treasury < t.amount) {
+    if (payer.treasury < 0) {
       s.tributes = s.tributes.filter((x) => x !== t);
       s.truces = s.truces.filter((x) => pairKey(x.a, x.b) !== pairKey(t.payer, t.receiver));
       payer.prestige = clamp(payer.prestige - 10 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
@@ -1129,7 +1136,7 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
       s.pariasCooldowns ??= {};
       s.pariasCooldowns[pairKey(t.payer, t.receiver)] = s.tick + 24;
     } else {
-      payer.treasury -= t.amount; receiver.treasury += t.amount;
+      void receiver; // transfer already settled in computeMonthlyBudget
       payer.prestige = clamp(payer.prestige - 0.4 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
       const payerRuler = s.dynasties[t.payer]!.ruler;
       payerRuler.legitimacy = clamp(payerRuler.legitimacy - 0.3 * prestigePenaltyMultiplier(payerRuler, 'tribute'), 0, 100);

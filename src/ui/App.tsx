@@ -8,6 +8,8 @@ import TitleScreen from './TitleScreen';
 import EndgameModal from './EndgameModal';
 import CharacterActionPanel from './CharacterActionPanel';
 import ActivitiesPanel from './ActivitiesPanel';
+import TreasuryDrawer from './TreasuryDrawer';
+import { produceOf, workCost, zoneOf } from '../engine/agriculture';
 import { remittanceEfficiency } from '../engine/governors';
 import { evaluateEndgame } from '../engine/endgame';
 import { currentHijriDate } from '../engine/simulation';
@@ -312,6 +314,8 @@ export default function App() {
         </ul>
       );
       case 'realm': return (<>
+        <TreasuryDrawer state={state} lang={lang} dispatch={dispatch}
+          provinceName={provinceName} />
         <p>{factionName(lang, state.playerFaction)} — {myProvinces.length} {t(lang, 'provinces')}</p>
         <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
       </>);
@@ -780,6 +784,25 @@ export default function App() {
                     </span>
                   )}
                 </dd>
+                <dd className="agriCard">
+                  <strong>{t(lang, `produce.${produceOf(selSeed.id)}` as StringKey)}</strong>
+                  {' · '}{t(lang, `weather.${state.weather?.[zoneOf(selSeed.id)] ?? 'normal'}` as StringKey)}
+                  {selState.owner === state.playerFaction && (
+                    <span>
+                      {(['irrigation', 'noria', 'funduq', 'granary', 'fortification'] as const).map((work) => {
+                        const tier = state.provinceUpgrades?.[selSeed.id]?.[work] ?? 0;
+                        return (
+                          <button key={work} disabled={tier >= 3}
+                            onClick={() => dispatch({
+                              type: 'buildWork', provinceId: selSeed.id, work })}>
+                            {t(lang, `work.${work}` as StringKey)} {tier}/3
+                            {' '}({workCost(state, state.playerFaction, work)})
+                          </button>
+                        );
+                      })}
+                    </span>
+                  )}
+                </dd>
                 {selArmies.map((a) => (
                   <dd key={a.id}>
                     {t(lang, 'armies')}: {factionName(lang, a.faction)} · {t(lang, 'strength')} {a.strength} ·{' '}
@@ -1082,6 +1105,22 @@ export default function App() {
                 ))}
               <button className="eventChoice" onClick={() => setGovernorPicker(null)}>
                 <span>{t(lang, 'proposal.refuse')}</span></button>
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingFamine && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'famine.title')}</h2>
+            <p>{t(lang, 'famine.body', { a: provinceName(lang, state.pendingFamine.provinceId) })}</p>
+            <div className="eventChoices">
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'famineChoice', choice: 0 })}>
+                <span>{t(lang, 'famine.granaries')}</span></button>
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'famineChoice', choice: 1 })}>
+                <span>{t(lang, 'famine.kharaj')}</span></button>
             </div>
           </div>
         </div>

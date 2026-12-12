@@ -43,6 +43,9 @@ export function provincePopTick(s: GameState): void {
       + (upgrades?.irrigation ?? 0) * 0.0006
       + (upgrades?.granary ?? 0) * 0.0004
       - province.unrest * 0.00002;
+    const taxRate = s.factions[province.owner]?.taxRate ?? 1;
+    if (taxRate === 0) rate *= 1.35;
+    if (taxRate === 2) rate *= 0.6;
     if (besieged) rate = -0.02;
     const before = pop.rural + pop.urban;
     pop.rural = Math.max(200, Math.round(pop.rural * (1 + rate)));

@@ -88,7 +88,7 @@ export interface GameState {
   wars?: War[];
   pariasCooldowns?: Record<string, number>;
   lastCoupTick?: Record<string, number>;
-  provinceUpgrades?: Record<string, { irrigation: number; fortification: number; granary: number }>;
+  provinceUpgrades?: Record<string, { irrigation: number; fortification: number; granary: number; noria?: number; funduq?: number }>;
   relationships?: Relationship[];
   feuds?: DynasticFeud[];
   hostages?: Hostage[];
@@ -115,6 +115,16 @@ export interface GameState {
   wanderers?: Wanderer[];
   provincePop?: Record<string, { rural: number; urban: number; trend: number }>;
   populationSeeded?: boolean;
+  weather?: Record<string, WeatherKind>;
+  loans?: MerchantLoan[];
+  debasement?: Record<string, { untilTick: number; level: number }>;
+  debaseCooldowns?: Record<string, number>;
+  pendingFamine?: { provinceId: string } | null;
+}
+
+export type WeatherKind = 'bumper' | 'normal' | 'dry_spell' | 'drought';
+export interface MerchantLoan {
+  factionId: string; principal: number; startedTick: number; dueTick: number;
 }
 
 export type WandererArchetype = 'agronomist' | 'physician' | 'poet_jurist'
@@ -219,4 +229,11 @@ export type Command =
   | { type: 'invitationResponse'; accept: boolean }
   | { type: 'appointGovernor'; provinceId: string; characterId: string }
   | { type: 'dismissGovernor'; provinceId: string }
-  | { type: 'hireWanderer'; characterId: string };
+  | { type: 'hireWanderer'; characterId: string }
+  | { type: 'setTaxPolicy'; policy: 'lenient' | 'standard' | 'harsh' }
+  | { type: 'borrowLoan'; amount: 250 | 500 }
+  | { type: 'repayLoan' }
+  | { type: 'debaseDinars' }
+  | { type: 'famineChoice'; choice: 0 | 1 }
+  | { type: 'buildWork'; provinceId: string;
+      work: 'irrigation' | 'noria' | 'funduq' | 'granary' | 'fortification' };
