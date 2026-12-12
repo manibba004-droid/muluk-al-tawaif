@@ -2,6 +2,8 @@
 import type { GameState } from './types';
 import { getOpinion } from './opinion';
 import { hasFeud, relationshipBetween } from './relationships';
+import { hookBonusPreview, spendHook } from './hooks';
+import { getIntimidationState, intimidationBonus } from './dread';
 
 export interface LocalizedReason { key: string; value: number }
 export interface MarriageEvaluation {
@@ -53,6 +55,9 @@ export function evaluateMarriageOffer(
     (l.a === proposer.factionId && l.b === target.factionId) ||
     (l.b === proposer.factionId && l.a === target.factionId));
   if (allied) add('marriage.reason.allied', 15);
+  add('marriage.reason.hook', hookBonusPreview(s, proposerId, targetId));
+  add('marriage.reason.intimidation',
+    intimidationBonus(getIntimidationState(s, targetId, proposerId)));
   add('marriage.reason.base', 10);
   const score = reasons.reduce((sum, r) => sum + r.value, 0);
   return { accepted: score > 0, score, reasons };
@@ -69,6 +74,7 @@ export function proposeMarriage(
     log('ev.marriageRefused', { a: target.factionId });
     return false;
   }
+  spendHook(s, proposerId, targetId);
   proposer.spouseIds = [...new Set([...proposer.spouseIds, targetId])];
   target.spouseIds = [...new Set([...target.spouseIds, proposerId])];
   if (proposer.factionId !== target.factionId) {

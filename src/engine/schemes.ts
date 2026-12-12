@@ -3,6 +3,8 @@ import type { GameState, Scheme, SchemeType } from './types';
 import { getOpinion } from './opinion';
 import { nextRandom } from './rng';
 import { igniteFeud, rivalDefeated, setRelationship } from './relationships';
+import { createSecret } from './secrets';
+import { hookOn, spendHook } from './hooks';
 
 export const PERSONAL_SCHEMES: SchemeType[] = ['sway', 'befriend'];
 export const HOSTILE_SCHEMES: SchemeType[] = ['assassinate', 'fabricate_claim', 'sow_dissent'];
@@ -23,16 +25,20 @@ export function bribeAgent(state: GameState, schemeType: SchemeType, agentId: st
   const scheme = state.schemes.find((s) => s.type === schemeType);
   const agent = state.characters[agentId];
   const me = state.factions[state.playerFaction]!;
-  if (!scheme || !agent?.alive || me.treasury < 40 || scheme.agents.includes(agentId)) return false;
+  if (!scheme || !agent?.alive || scheme.agents.includes(agentId)) return false;
   const target = state.characters[scheme.targetId];
   if (!target || agent.factionId !== target.factionId) return false;
   // Only discontent courtiers (low opinion of their liege) accept.
   const liege = Object.values(state.characters).find(
     (c) => c.alive && c.factionId === agent.factionId && c.role === 'ruler');
-  if (liege && getOpinion(state, agentId, liege.id) > 20) return false;
-  me.treasury -= 40;
+  const ruler = Object.values(state.characters).find(
+    (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler');
+  const coerced = ruler ? !!hookOn(state, ruler.id, agentId) : false;
+  if (!coerced && liege && getOpinion(state, agentId, liege.id) > 20) return false;
+  if (coerced && ruler) spendHook(state, ruler.id, agentId);
+  else me.treasury -= 40;
   scheme.agents.push(agentId);
-  scheme.successChance = Math.min(95, scheme.successChance + 12);
+  scheme.successChance = Math.min(95, scheme.successChance + (coerced ? 35 : 12));
   scheme.secrecy = Math.min(98, scheme.secrecy + 8);
   return true;
 }
@@ -101,6 +107,9 @@ function resolveScheme(
       const rulerDynasty = Object.values(state.characters).find(
         (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler')?.dynastyId;
       if (rulerDynasty && target.dynastyId) igniteFeud(state, rulerDynasty, target.dynastyId, 'assassination');
+      const rulerChar = Object.values(state.characters).find(
+        (c) => c.alive && c.factionId === state.playerFaction && c.role === 'ruler');
+      if (rulerChar) createSecret(state, rulerChar.id, 'murderer');
       rivalDefeated(state, target.id);
       break;
     }

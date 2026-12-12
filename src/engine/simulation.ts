@@ -19,6 +19,10 @@ import { relationshipsTick, igniteFeud, rivalDefeated } from './relationships';
 import { demandHostage, hostageDecision, hostageDeters, proposeMarriage } from './diplomacy';
 import { assignGuardian, educationChoice, educationTick } from './education';
 import { aiInitiativesTick, plotResponse, proposalResponse } from './aiInitiatives';
+import { exposeSecret, secretsTick } from './secrets';
+import { blackmailCharacter, grantHook, useHookPayment } from './hooks';
+import { addDread, dreadTick } from './dread';
+import { addTyranny, hasJustCause, imprisonCharacter, tyrannyTick } from './tyranny';
 import { enactDecision, lifestyleTick, setLifestyle, unlockPerk } from './lifestyle';
 import { emptyMaa, resolveBattle, MAA_COST, MAA_SIZE } from './combat';
 import { getOpinion } from './opinion';
@@ -507,7 +511,18 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
             igniteFeud(s, rulerDynasty, character.dynastyId, 'execution');
           }
           rivalDefeated(s, character.id);
-        } else character.loyalty = clamp(character.loyalty + 15, 0, 100);
+          const rulerChar = Object.values(s.characters).find(
+            (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+          if (rulerChar) addDread(s, rulerChar.id, 20);
+          if (!hasJustCause(s, character.id)) addTyranny(s, 25);
+        } else {
+          character.loyalty = clamp(character.loyalty + 15, 0, 100);
+          const rulerChar = Object.values(s.characters).find(
+            (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+          if (rulerChar && cmd.action === 'release') {
+            grantHook(s, rulerChar.id, character.id, 'weak', 'released_prisoner');
+          }
+        }
         log(s, 'ev.prisonerAction', { a: s.playerFaction, action: cmd.action,
           rulerEn: character.name.en, rulerAr: character.name.ar });
       }
@@ -525,6 +540,35 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       proposalResponse(s, cmd.accept, (k, p) => log(s, k, p)); break;
     case 'plotResponse':
       plotResponse(s, cmd.action, (k, p) => log(s, k, p)); break;
+    case 'findSecrets': s.findSecretsTarget = cmd.factionId; break;
+    case 'blackmail':
+      blackmailCharacter(s, cmd.secretId, (k, p) => log(s, k, p)); break;
+    case 'exposeSecret':
+      exposeSecret(s, cmd.secretId, (k, p) => log(s, k, p)); break;
+    case 'useHookPayment':
+      useHookPayment(s, cmd.targetId, (k, p) => log(s, k, p)); break;
+    case 'imprisonCharacter':
+      imprisonCharacter(s, cmd.characterId, (k, p) => log(s, k, p)); break;
+    case 'dismissSecretDiscovery': s.pendingSecretDiscovery = null; break;
+    case 'blackmailResponse': {
+      const pending = s.pendingBlackmail;
+      s.pendingBlackmail = null;
+      if (pending) {
+        const ruler = Object.values(s.characters).find(
+          (c) => c.alive && c.factionId === s.playerFaction && c.role === 'ruler');
+        if (cmd.action === 'yield' && ruler) {
+          grantHook(s, pending.fromId, ruler.id, 'weak', 'blackmail');
+          log(s, 'ev.blackmailYielded', {});
+        } else if (cmd.action === 'pay') {
+          s.factions[s.playerFaction]!.treasury = Math.max(0,
+            s.factions[s.playerFaction]!.treasury - 150);
+          log(s, 'ev.blackmailPaid', {});
+        } else {
+          exposeSecret(s, pending.secretId, (k, p) => log(s, k, p));
+        }
+      }
+      break;
+    }
     case 'proclaimCaliphate': {
       if (caliphateEligible(s)) {
         const me = s.factions[s.playerFaction]!;
@@ -936,6 +980,9 @@ function tickInPlace(s: GameState, advanceMonth = true): void {
   relationshipsTick(s);
   educationTick(s, (key, params) => log(s, key, params));
   aiInitiativesTick(s, (key, params) => log(s, key, params));
+  secretsTick(s, (key, params) => log(s, key, params));
+  dreadTick(s);
+  tyrannyTick(s);
   lifestyleTick(s);
   // Opinion-driven court loyalty drift + commander defection pressure.
   {

@@ -99,6 +99,25 @@ export interface GameState {
   proposalCooldowns?: Record<string, number>;
   pendingEducation?: { wardId: string; age: number } | null;
   pendingPlotDiscovery?: { plotId: string } | null;
+  secrets?: Secret[];
+  hooks?: Hook[];
+  findSecretsTarget?: string | null;
+  dread?: Record<string, number>;
+  tyranny?: number;
+  justCause?: string[];
+  pendingBlackmail?: { fromId: string; secretId: string } | null;
+  pendingSecretDiscovery?: { secretId: string } | null;
+}
+
+export type SecretType = 'attempted_murder' | 'murderer' | 'diwan_embezzlement'
+  | 'clandestine_parias' | 'heterodox_writings' | 'forged_lineage';
+export interface Secret {
+  id: string; ownerId: string; type: SecretType;
+  knownBy: string[]; exposed?: boolean; sinceTick: number;
+}
+export interface Hook {
+  holderId: string; targetId: string; tier: 'weak' | 'strong';
+  expiresTick?: number; cooldownUntilTick?: number; source: string;
 }
 
 export type RelationshipType = 'friend' | 'rival' | 'nemesis';
@@ -162,4 +181,11 @@ export type Command =
   | { type: 'assignGuardian'; wardId: string; guardianId: string }
   | { type: 'educationChoice'; choice: 0 | 1 }
   | { type: 'proposalResponse'; accept: boolean }
-  | { type: 'plotResponse'; action: 'imprison' | 'expose' | 'guard' };
+  | { type: 'plotResponse'; action: 'imprison' | 'expose' | 'guard' }
+  | { type: 'findSecrets'; factionId: string | null }
+  | { type: 'blackmail'; secretId: string }
+  | { type: 'exposeSecret'; secretId: string }
+  | { type: 'useHookPayment'; targetId: string }
+  | { type: 'imprisonCharacter'; characterId: string }
+  | { type: 'blackmailResponse'; action: 'yield' | 'pay' | 'refuse' }
+  | { type: 'dismissSecretDiscovery' };

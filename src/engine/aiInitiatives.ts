@@ -4,6 +4,10 @@ import { getOpinion } from './opinion';
 import { nextRandom } from './rng';
 import { blocksHostileAction, relationshipBetween, setRelationship } from './relationships';
 import { ageOf, proposeMarriage } from './diplomacy';
+import { strongHookBlocks } from './hooks';
+import { getIntimidationState } from './dread';
+import { createSecret } from './secrets';
+import { addDread } from './dread';
 
 export const PROPOSAL_COOLDOWN = 12;
 
@@ -56,6 +60,8 @@ export function aiInitiativesTick(
     const plotters = Object.values(s.characters).filter((c) =>
       c.alive && c.id !== playerRuler.id &&
       !blocksHostileAction(s, c.id, playerRuler.id) &&
+      !strongHookBlocks(s, c.id, playerRuler.id) &&
+      getIntimidationState(s, c.id, playerRuler.id) !== 'terrified' &&
       (getOpinion(s, c.id, playerRuler.id) <= -35 ||
         relationshipBetween(s, c.id, playerRuler.id) === 'rival' ||
         relationshipBetween(s, c.id, playerRuler.id) === 'nemesis'));
@@ -70,6 +76,27 @@ export function aiInitiativesTick(
     }
   }
 
+  // --- AI blackmail of the player's secrets (rate-limited) ---
+  if (!s.pendingBlackmail && s.tick - (s.proposalCooldowns['blackmail'] ?? -99) >= 12) {
+    const playerSecret = (s.secrets ?? []).find((secret) =>
+      secret.ownerId === playerRuler.id && !secret.exposed &&
+      secret.knownBy.some((id) => s.characters[id]?.factionId !== s.playerFaction));
+    if (playerSecret && nextRandom(s) < 0.3) {
+      const fromId = playerSecret.knownBy.find(
+        (id) => s.characters[id]?.factionId !== s.playerFaction)!;
+      s.pendingBlackmail = { fromId, secretId: playerSecret.id };
+      s.proposalCooldowns['blackmail'] = s.tick;
+      log('ev.aiBlackmail', { a: s.characters[fromId]?.factionId ?? '' });
+    }
+  }
+  // Organic secret: clandestine parias correspondence for AI rulers paying tribute
+  if (nextRandom(s) < 0.02) {
+    const payer = s.tributes.find((t) => t.untilTick > s.tick && t.payer !== s.playerFaction);
+    if (payer) {
+      const payerRuler = rulerOf(s, payer.payer);
+      if (payerRuler) createSecret(s, payerRuler.id, 'clandestine_parias');
+    }
+  }
   // --- Incoming diplomatic offers (one at a time, cooldown per category) ---
   if (s.pendingProposal) return;
   const categories = ['marriage', 'alliance', 'poach'] as const;
@@ -167,6 +194,8 @@ export function plotResponse(
       characterId: plotter.id, captorFaction: s.playerFaction, sinceTick: s.tick,
     });
     setRelationship(s, plot.targetId, plotter.id, 'rival');
+    addDread(s, plot.targetId, 20);
+    s.justCause = [...new Set([...(s.justCause ?? []), plotter.id])];
     log('ev.plotterImprisoned', { a: plotter.name.en });
   } else if (action === 'expose') {
     const dynasty = s.dynasties[s.playerFaction];

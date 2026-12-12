@@ -69,6 +69,10 @@ export function getOpinionBreakdown(
   if (rel === 'rival') add('opinion.rival', -50);
   if (rel === 'nemesis') add('opinion.nemesis', -80);
   if (hasFeud(state, observer.dynastyId, target.dynastyId)) add('opinion.feud', -40);
+  if ((state.tyranny ?? 0) > 0 && target.factionId === state.playerFaction &&
+      observer.factionId === state.playerFaction) {
+    add('opinion.tyranny', -Math.round(state.tyranny ?? 0));
+  }
   // Pretender friction.
   if (target.isClaimant && observer.factionId === target.factionId && observer.role === 'ruler') {
     add('opinion.claimant', -35);

@@ -3,6 +3,9 @@ import type { Command, GameState } from '../engine/types';
 import { getOpinionBreakdown } from '../engine/opinion';
 import { evaluateMarriageOffer, ageOf } from '../engine/diplomacy';
 import { relationshipBetween, hasFeud } from '../engine/relationships';
+import { getIntimidationState } from '../engine/dread';
+import { hookOn } from '../engine/hooks';
+import { hasJustCause } from '../engine/tyranny';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 import PortraitSvg from './portraits/PortraitSvg';
 
@@ -28,6 +31,13 @@ export default function CharacterActionPanel({ state, lang, characterId, onClose
     ? evaluateMarriageOffer(state, ruler.id, characterId) : null;
   const isPrisoner = state.prisoners.some((p) => p.characterId === characterId);
   const age = ageOf(state, characterId);
+  const intimidation = ruler && ruler.id !== characterId
+    ? getIntimidationState(state, characterId, ruler.id) : null;
+  const myHook = ruler ? hookOn(state, ruler.id, characterId) : undefined;
+  const theirHook = ruler ? hookOn(state, characterId, ruler.id) : undefined;
+  const knownSecrets = (state.secrets ?? []).filter((secret) =>
+    secret.ownerId === characterId && !secret.exposed &&
+    ruler && secret.knownBy.includes(ruler.id));
   const name = lang === 'ar' ? character.name.ar : character.name.en;
 
   return (
@@ -54,6 +64,12 @@ export default function CharacterActionPanel({ state, lang, characterId, onClose
               {isHostage && <span className="relBadge">{t(lang, 'rel.hostage')}</span>}
               {guardian && <span className="relBadge">{t(lang, 'rel.guardian')}</span>}
               {feud && <span className="relBadge feud">{t(lang, 'rel.feud')}</span>}
+              {intimidation && <span className="relBadge">
+                {t(lang, `intimidation.${intimidation}` as StringKey)}</span>}
+              {myHook && <span className="relBadge">
+                {t(lang, `hook.${myHook.tier}` as StringKey)}</span>}
+              {theirHook && <span className="relBadge feud">
+                {t(lang, `hook.${theirHook.tier}` as StringKey)}</span>}
             </div>
           </div>
         </div>
@@ -80,7 +96,27 @@ export default function CharacterActionPanel({ state, lang, characterId, onClose
             ))}
           </div>
         )}
+        {knownSecrets.map((secret) => (
+          <div key={secret.id} className="opinionRow">
+            <span>{t(lang, `secret.${secret.type}` as StringKey)}</span>
+            <span>
+              <button onClick={() => dispatch({ type: 'blackmail', secretId: secret.id })}>
+                {t(lang, 'action.blackmail')}</button>
+              <button onClick={() => dispatch({ type: 'exposeSecret', secretId: secret.id })}>
+                {t(lang, 'action.expose')}</button>
+            </span>
+          </div>
+        ))}
         <div className="dossierActions">
+          {myHook && (
+            <button onClick={() => dispatch({ type: 'useHookPayment', targetId: characterId })}>
+              {t(lang, 'action.demandPayment')}</button>
+          )}
+          {!isPrisoner && ruler && ruler.id !== characterId && (
+            <button onClick={() => dispatch({ type: 'imprisonCharacter', characterId })}>
+              {t(lang, hasJustCause(state, characterId)
+                ? 'action.imprisonJust' : 'action.imprisonTyranny')}</button>
+          )}
           <button onClick={() => dispatch({ type: 'sendGift', targetId: characterId })}>
             {t(lang, 'action.gift')}</button>
           {ruler && ruler.id !== characterId && (

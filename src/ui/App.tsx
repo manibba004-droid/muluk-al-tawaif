@@ -272,6 +272,15 @@ export default function App() {
       delta: '',
       rows: [{ label: t(lang, 'hud.tax'), value: `+${taxIncome}`, tone: 'positive' }],
       total: `${myProvinces.length}` },
+    { id: 'dread', icon: 'dagger', labelKey: 'dread.label',
+      value: `${Math.round(state.dread?.[rulerCharacter?.id ?? ''] ?? 0)}`,
+      delta: (state.tyranny ?? 0) > 0 ? `${t(lang, 'tyranny.label')} ${Math.round(state.tyranny ?? 0)}` : '',
+      rows: [
+        { label: t(lang, 'dread.natural'),
+          value: `${rulerCharacter?.traits.includes('cruel') ? 45 : rulerCharacter?.traits.includes('warlike') ? 25 : 10}` },
+        { label: t(lang, 'tyranny.label'), value: `${Math.round(state.tyranny ?? 0)}` },
+      ],
+      total: `${Math.round(state.dread?.[rulerCharacter?.id ?? ''] ?? 0)}` },
   ];
   const hudAlerts: HudAlert[] = [];
   if (heirCharacter && heirCharacter.spouseIds.length === 0) {
@@ -358,7 +367,51 @@ export default function App() {
         const targets = Object.values(state.characters)
           .filter((c) => c.alive && c.factionId !== state.playerFaction)
           .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 8);
+        const rulerId = rulerCharacter?.id;
+        const knownSecrets = (state.secrets ?? []).filter((secret) =>
+          !secret.exposed && rulerId && secret.knownBy.includes(rulerId));
+        const myHooks = (state.hooks ?? []).filter((h) => h.holderId === rulerId);
+        const courtFactions = Object.keys(state.factions)
+          .filter((id) => state.factions[id]!.alive).sort();
         return (<>
+          <h3>{t(lang, 'intrigue.findSecrets')}</h3>
+          <p>
+            <select value={state.findSecretsTarget ?? ''}
+              onChange={(e) => dispatch({ type: 'findSecrets',
+                factionId: e.target.value || null })}>
+              <option value="">{t(lang, 'dossier.none')}</option>
+              {courtFactions.map((id) => (
+                <option key={id} value={id}>{factionName(lang, id)}</option>
+              ))}
+            </select>
+          </p>
+          <h3>{t(lang, 'intrigue.secrets')}</h3>
+          {knownSecrets.length === 0 && <p>{t(lang, 'intrigue.noSecrets')}</p>}
+          {knownSecrets.map((secret) => (
+            <p key={secret.id}>
+              {lang === 'ar' ? state.characters[secret.ownerId]?.name.ar
+                : state.characters[secret.ownerId]?.name.en}
+              {' — '}{t(lang, `secret.${secret.type}` as StringKey)}
+              <button onClick={() => dispatch({ type: 'blackmail', secretId: secret.id })}>
+                {t(lang, 'action.blackmail')}</button>
+              <button onClick={() => dispatch({ type: 'exposeSecret', secretId: secret.id })}>
+                {t(lang, 'action.expose')}</button>
+            </p>
+          ))}
+          <h3>{t(lang, 'intrigue.hooks')}</h3>
+          {myHooks.length === 0 && <p>{t(lang, 'intrigue.noHooks')}</p>}
+          {myHooks.map((hook, i) => (
+            <p key={i}>
+              <span className="relBadge">{t(lang, `hook.${hook.tier}` as StringKey)}</span>
+              {' '}{lang === 'ar' ? state.characters[hook.targetId]?.name.ar
+                : state.characters[hook.targetId]?.name.en}
+              {hook.cooldownUntilTick && hook.cooldownUntilTick > state.tick
+                ? ` (${hook.cooldownUntilTick - state.tick})` : ''}
+              <button onClick={() => dispatch({ type: 'useHookPayment', targetId: hook.targetId })}>
+                {t(lang, 'action.demandPayment')}</button>
+            </p>
+          ))}
+          <h3>{t(lang, 'intrigue.schemes')}</h3>
           {state.schemes.length === 0 && <p>{t(lang, 'scheme.none')}</p>}
           {state.schemes.map((scheme) => (
             <p key={scheme.type}>{t(lang, `scheme.${scheme.type}` as StringKey)} — {t(lang, 'scheme.progress')} {scheme.progress}/10 · {t(lang, 'scheme.success')} {scheme.successChance}% · {t(lang, 'scheme.secrecy')} {scheme.secrecy}%
@@ -860,6 +913,34 @@ export default function App() {
                   onClick={() => dispatch({ type: 'plotResponse', action })}>
                   <span>{t(lang, `plot.${action}` as StringKey)}</span></button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingBlackmail && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'blackmail.title')}</h2>
+            <p>{t(lang, 'blackmail.body')}</p>
+            <div className="eventChoices">
+              {(['yield', 'pay', 'refuse'] as const).map((action) => (
+                <button key={action} className="eventChoice"
+                  onClick={() => dispatch({ type: 'blackmailResponse', action })}>
+                  <span>{t(lang, `blackmail.${action}` as StringKey)}</span></button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {state.pendingSecretDiscovery && !showTitle && (
+        <div className="eventOverlay" role="dialog" aria-modal="true">
+          <div className="eventModal">
+            <h2>{t(lang, 'secretDiscovery.title')}</h2>
+            <p>{t(lang, 'secretDiscovery.body')}</p>
+            <div className="eventChoices">
+              <button className="eventChoice"
+                onClick={() => dispatch({ type: 'dismissSecretDiscovery' })}>
+                <span>{t(lang, 'secretDiscovery.dismiss')}</span></button>
             </div>
           </div>
         </div>
