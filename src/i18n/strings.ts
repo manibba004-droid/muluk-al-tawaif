@@ -58,6 +58,12 @@ export const STRINGS = {
     'ev.sulhAccepted': '{province} capitulated to {a} under a sulh pact.',
     'ev.sulhRefused': '{province} refused the sulh terms of {a}.',
     'ev.musaArrived': 'Musa ibn Nusayr crossed the Strait with reinforcements. Rivalry with Tariq begins.',
+    recruitGuard: 'Recruit loyal standing guard (150 gold)', guardLevel: 'Standing guard level {level}',
+    polarizationWarning: 'Qays–Yaman polarization: favoring one tribe alienates the other.',
+    'ev.polarization': 'Tribal polarization: the {faction} resent the favor shown to their rivals.',
+    'ev.guardRecruited': '{a} recruited a loyal standing guard.',
+    'ev.emirateProclaimed': 'Abd al-Rahman proclaimed the Umayyad Emirate of Cordoba!',
+    'ev.abbasidRevolt': 'Al-Ala ibn Mughith raised the Abbasid banner in {province}!',
 
   },
   ar: {
@@ -117,6 +123,12 @@ export const STRINGS = {
     'ev.sulhAccepted': 'استسلمت {province} لـ{a} بموجب عهد صلح.',
     'ev.sulhRefused': 'رفضت {province} شروط صلح {a}.',
     'ev.musaArrived': 'عبر موسى بن نصير المضيق بالتعزيزات. بدأت المنافسة مع طارق.',
+    recruitGuard: 'تجنيد حرس دائم وفيّ (١٥٠ ذهباً)', guardLevel: 'مستوى الحرس الدائم {level}',
+    polarizationWarning: 'استقطاب قيس واليمنية: محاباة قبيلة تُغضب الأخرى.',
+    'ev.polarization': 'استقطاب قبلي: استاء {faction} من محاباة خصومهم.',
+    'ev.guardRecruited': 'جنّدت {a} حرساً دائماً وفياً.',
+    'ev.emirateProclaimed': 'أعلن عبد الرحمن قيام الإمارة الأموية بقرطبة!',
+    'ev.abbasidRevolt': 'رفع العلاء بن مغيث راية العباسيين في {province}!',
 
   },
 } as const;

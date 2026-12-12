@@ -41,6 +41,14 @@ export const FACTIONS: FactionDef[] = [
   f('visigoths','Visigothic Kingdom of Toledo','مملكة القوط الغربيين بطليطلة','Visigoths','القوط الغربيون','#7a4a6e','christian','toledo',600,55,45),
   f('holdouts','Northern Mountain Holdouts','معاقل الجبال الشمالية','Asturias / Cantabria','أشتوريش / قنطبرية','#5e6e7a','christian','asturias',180,50,55),
   f('ifriqiya','Ifriqiya (Umayyad)','إفريقية (الأمويون)','Musa ibn Nusayr','موسى بن نصير','#476b5d','maghreb','fez',500,68,70),
+  // 138 AH / 756 CE factions (inactive in other bookmarks).
+  f('umayyad','Umayyad Claimants','المطالبون الأمويون','Abd al-Rahman al-Dakhil','عبد الرحمن الداخل','#3a6e4f','taifa','malaga',160,55,80),
+  f('fihri','Governorate of Cordoba','ولاية قرطبة','Yusuf al-Fihri','يوسف الفهري','#8a6d3b','taifa','cordoba',650,60,45),
+  f('uppermarch','Upper March (Ebro Lords)','الثغر الأعلى (سادة إبرة)','Zaragoza','سرقسطة','#5d7a8a','taifa','zaragoza',320,52,55),
+  f('asturias','Kingdom of Asturias','مملكة أشتوريش','Alfonso I','ألفونسو الأول','#6e5a7a','christian','asturias',260,50,60),
+  f('franks','Frankish / Pyrenean March','الثغر الفرنجي البريني','Carolingians','الكارولنجيون','#4a5e8a','christian','catalonia',420,58,60),
+  f('maghreb138','Maghreb Berber Polities','قبائل المغرب البربرية','Berber Confederations','اتحادات البربر','#7a7a4a','maghreb','fez',380,50,50),
+  f('abbasidrebels','Abbasid-Backed Rebels','ثوار مدعومون من العباسيين','Al-Ala ibn Mughith','العلاء بن مغيث','#333333','maghreb','silves',100,40,50),
 ];
 export const FACTION_BY_ID: ReadonlyMap<string, FactionDef> = new Map(FACTIONS.map((x) => [x.id, x]));
 
@@ -59,6 +67,13 @@ const TAIFA_COURT: Bookmark['courtFactions'] = {
   berbers: { en: 'Berber Commanders', ar: 'قادة البربر' },
   saqaliba: { en: 'Palace Guard (Saqaliba)', ar: 'حرس القصر (الصقالبة)' },
   ulema: { en: 'Religious Scholars (Ulema)', ar: 'العلماء (الفقهاء)' },
+};
+// 138 AH court slots: nobles=qays, ulema=yaman, saqaliba=mawali, berbers=berbers.
+const DAKHIL_COURT: Bookmark['courtFactions'] = {
+  nobles: { en: 'Qays / Mudar Arabs', ar: 'قيس ومضر' },
+  berbers: { en: 'Andalusi Berbers', ar: 'القبائل البربرية' },
+  saqaliba: { en: 'Umayyad Mawali & Syrian Junds', ar: 'موالي بني أمية والأجناد' },
+  ulema: { en: 'Yamanite Arabs', ar: 'اليمنية' },
 };
 const FATH_COURT: Bookmark['courtFactions'] = {
   nobles: { en: 'Defected Visigothic Nobles', ar: 'نبلاء القوط المنشقون' },
@@ -103,6 +118,20 @@ Object.assign(owners92, {
   algiers: 'ifriqiya', bejaia: 'ifriqiya', laghouat: 'ifriqiya',
 });
 
+const owners138: Record<string, string> = Object.fromEntries(
+  Object.keys(owners1031).map((pid) => [pid, 'fihri']),
+);
+Object.assign(owners138, {
+  malaga: 'umayyad', granada: 'umayyad', ronda: 'umayyad', algeciras: 'umayyad',
+  zaragoza: 'uppermarch', huesca: 'uppermarch', lleida: 'uppermarch', tortosa: 'uppermarch',
+  galicia: 'asturias', asturias: 'asturias',
+  catalonia: 'franks',
+  tangier: 'maghreb138', ceuta: 'maghreb138', rif: 'maghreb138', sale: 'maghreb138',
+  meknes: 'maghreb138', fez: 'maghreb138', melilla: 'maghreb138', oujda: 'maghreb138',
+  tlemcen: 'maghreb138', oran: 'maghreb138', algiers: 'maghreb138', bejaia: 'maghreb138',
+  laghouat: 'maghreb138',
+});
+
 export const BOOKMARKS: Bookmark[] = [
   {
     id: '92ah', nameEn: '92 AH / 711 CE — Al-Fath: Crossing of Tariq', nameAr: '٩٢ هـ / ٧١١ م — الفتح: عبور طارق بن زياد',
@@ -112,6 +141,15 @@ export const BOOKMARKS: Bookmark[] = [
     playable: ['tariq'],
     almoravidDecision: false,
     courtFactions: FATH_COURT,
+  },
+  {
+    id: '138ah', nameEn: '138 AH / 756 CE — Al-Dakhil: Rise of the Umayyad Emirate', nameAr: '١٣٨ هـ / ٧٥٦ م — الداخل: قيام الإمارة الأموية',
+    descEn: 'Abd al-Rahman al-Dakhil, last Umayyad prince, lands at Almuñécar with a loyal retinue and little gold. Yusuf al-Fihri holds Cordoba amid Qays–Yaman tribal strife. Take Cordoba and proclaim the Emirate — but Baghdad will answer.',
+    descAr: 'نزل عبد الرحمن الداخل، آخر أمراء بني أمية، بالمنكب مع حاشية وفية ومال قليل. يمسك يوسف الفهري بقرطبة وسط صراع قيس واليمنية. خذ قرطبة وأعلن الإمارة — لكن بغداد سترد.',
+    startYearCE: 756, startMonth: 5, owners: owners138,
+    playable: ['umayyad', 'fihri', 'uppermarch'],
+    almoravidDecision: false,
+    courtFactions: DAKHIL_COURT,
   },
   {
     id: 'fall-of-caliphate', nameEn: '422 AH / 1031 CE — Fall of the Caliphate', nameAr: '٤٢٢ هـ / ١٠٣١ م — سقوط الخلافة',

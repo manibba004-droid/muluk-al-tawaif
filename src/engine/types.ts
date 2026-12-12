@@ -6,6 +6,7 @@ export const COURT_FACTIONS: CourtFactionId[] = ['nobles', 'berbers', 'saqaliba'
 export interface FactionState {
   id: string; treasury: number; prestige: number; taxRate: 0 | 1 | 2;
   court: Record<CourtFactionId, number>; warExhaustion: number; alive: boolean;
+  guard: number; // loyal standing guard level 0-3 (dampens coup risk)
 }
 export interface ProvinceState { id: string; owner: string; garrison: number; food: number; unrest: number; sulhUntilTick: number }
 export interface Army {
@@ -31,6 +32,7 @@ export interface GameState {
   mercenaries: Mercenary[]; log: GameEvent[];
   dynasties: Record<string, DynastyState>; marriages: Marriage[];
   musa: { arrived: boolean; rivalry: number } | null; // 92 AH command rivalry
+  emirate: { proclaimed: boolean; proclaimedTick: number; revoltSpawned: boolean } | null; // 138 AH
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -45,4 +47,5 @@ export type Command =
   | { type: 'moveArmy'; armyId: number; target: string }
   | { type: 'callAlmoravids'; faction: string }
   | { type: 'royalMarriage'; from: string; to: string }
-  | { type: 'offerSulh'; armyId: number };
+  | { type: 'offerSulh'; armyId: number }
+  | { type: 'recruitGuard'; faction: string };

@@ -30,6 +30,13 @@ const RULERS_1031: Record<string, RulerSeed> = {
   visigoths: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid', 'greedy'], 42, null],
   holdouts: ['Pelayo', 'بلاي', 685, 718, ['warlike', 'pious'], 58, h('Favila', 'فافيلا', 710)],
   ifriqiya: ['Musa ibn Nusayr', 'موسى بن نصير', 640, 698, ['warlike', 'diplomatic', 'charismatic'], 76, h('Abd al-Aziz ibn Musa', 'عبد العزيز بن موسى', 680)],
+  umayyad: ['Abd al-Rahman al-Dakhil', 'عبد الرحمن الداخل', 731, 756, ['charismatic', 'warlike', 'diplomatic'], 70, h('Hisham ibn Abd al-Rahman', 'هشام بن عبد الرحمن', 757)],
+  fihri: ['Yusuf al-Fihri', 'يوسف الفهري', 711, 747, ['diplomatic', 'paranoid'], 52, h('al-Sumayl ibn Hatim', 'الصميل بن حاتم', 700)],
+  uppermarch: ['Sulayman ibn Yaqzan al-Kalbi', 'سليمان بن يقظان الكلبي', 720, 756, ['warlike', 'paranoid'], 50, null],
+  asturias: ['Alfonso I', 'ألفونسو الأول', 693, 739, ['warlike', 'pious'], 68, h('Fruela I', 'فرويلا الأول', 722)],
+  franks: ['Pepin the Short', 'بيبان القصير', 714, 751, ['warlike', 'just', 'charismatic'], 72, h('Charlemagne', 'شارلمان', 748)],
+  maghreb138: ['Abd al-Rahman ibn Habib', 'عبد الرحمن بن حبيب', 700, 745, ['warlike', 'greedy'], 48, null],
+  abbasidrebels: ['Al-Ala ibn Mughith', 'العلاء بن مغيث', 720, 763, ['pious', 'warlike'], 45, null],
 };
 
 const RULERS_1086: Record<string, RulerSeed> = {
@@ -58,6 +65,13 @@ const RULERS_1086: Record<string, RulerSeed> = {
   visigoths: ['Roderic', 'لذريق', 680, 710, ['warlike', 'paranoid', 'greedy'], 42, null],
   holdouts: ['Pelayo', 'بلاي', 685, 718, ['warlike', 'pious'], 58, h('Favila', 'فافيلا', 710)],
   ifriqiya: ['Musa ibn Nusayr', 'موسى بن نصير', 640, 698, ['warlike', 'diplomatic', 'charismatic'], 76, h('Abd al-Aziz ibn Musa', 'عبد العزيز بن موسى', 680)],
+  umayyad: ['Abd al-Rahman al-Dakhil', 'عبد الرحمن الداخل', 731, 756, ['charismatic', 'warlike', 'diplomatic'], 70, h('Hisham ibn Abd al-Rahman', 'هشام بن عبد الرحمن', 757)],
+  fihri: ['Yusuf al-Fihri', 'يوسف الفهري', 711, 747, ['diplomatic', 'paranoid'], 52, h('al-Sumayl ibn Hatim', 'الصميل بن حاتم', 700)],
+  uppermarch: ['Sulayman ibn Yaqzan al-Kalbi', 'سليمان بن يقظان الكلبي', 720, 756, ['warlike', 'paranoid'], 50, null],
+  asturias: ['Alfonso I', 'ألفونسو الأول', 693, 739, ['warlike', 'pious'], 68, h('Fruela I', 'فرويلا الأول', 722)],
+  franks: ['Pepin the Short', 'بيبان القصير', 714, 751, ['warlike', 'just', 'charismatic'], 72, h('Charlemagne', 'شارلمان', 748)],
+  maghreb138: ['Abd al-Rahman ibn Habib', 'عبد الرحمن بن حبيب', 700, 745, ['warlike', 'greedy'], 48, null],
+  abbasidrebels: ['Al-Ala ibn Mughith', 'العلاء بن مغيث', 720, 763, ['pious', 'warlike'], 45, null],
 };
 
 const RULERS_92: Record<string, RulerSeed> = {
@@ -73,8 +87,11 @@ const RULERS_92: Record<string, RulerSeed> = {
   murcia: ['Theodemir (Tudmir)', 'تدمير', 670, 700, ['diplomatic', 'just'], 55, null],
 };
 
+const RULERS_138: Record<string, RulerSeed> = { ...RULERS_1031 };
+
 export const STARTING_RULERS: Record<string, Record<string, RulerSeed>> = {
   '92ah': RULERS_92,
+  '138ah': RULERS_138,
   'fall-of-caliphate': RULERS_1031,
   'eve-of-zallaqa': RULERS_1086,
 };

@@ -202,6 +202,12 @@ export default function App() {
                 </button>
               </div>
             ))}
+            {state.bookmarkId === '138ah' && <p className="desc">{t(lang, 'polarizationWarning')}</p>}
+            <p className="desc">{t(lang, 'guardLevel', { level: me.guard })}</p>
+            <button disabled={me.guard >= 3 || me.treasury < 150}
+              onClick={() => dispatch({ type: 'recruitGuard', faction: state.playerFaction })}>
+              {t(lang, 'recruitGuard')}
+            </button>
             <div className="taxRow">
               <span>{t(lang, 'taxRate')}</span>
               {(['low', 'normal', 'high'] as const).map((label, i) => (

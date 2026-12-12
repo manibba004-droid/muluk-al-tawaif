@@ -34,13 +34,13 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
-    mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
+    mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
       id: def.id, treasury: def.treasury, prestige: def.prestige, taxRate: 1,
       court: { nobles: 58, berbers: 55, saqaliba: 60, ulema: 57 },
-      warExhaustion: 0, alive: true,
+      warExhaustion: 0, alive: true, guard: 0,
     };
   }
   state.dynasties = startingDynasties(bookmark.id, FACTIONS.map((d) => d.id));
@@ -73,6 +73,15 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     }
     const tariqArmy = state.armies.find((a) => a.faction === 'tariq');
     if (tariqArmy) tariqArmy.strength = 7000;
+  }
+  if (bookmark.id === '138ah') {
+    state.emirate = { proclaimed: false, proclaimedTick: -1, revoltSpawned: false };
+    // Yusuf al-Fihri: strong resources, severe Qays-Yaman tribal instability.
+    state.factions['fihri']!.court = { nobles: 38, berbers: 45, saqaliba: 50, ulema: 34 };
+    // Al-Dakhil: loyal retinue, mawali devotion, little gold.
+    state.factions['umayyad']!.court = { nobles: 45, berbers: 52, saqaliba: 78, ulema: 62 };
+    const dakhilArmy = state.armies.find((a) => a.faction === 'umayyad');
+    if (dakhilArmy) dakhilArmy.strength = 4500;
   }
   return state;
 }
@@ -227,6 +236,14 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       f.treasury -= 40;
       f.court[cmd.court] = clamp(f.court[cmd.court] + 18, 0, 100);
       for (const c of COURT_FACTIONS) if (c !== cmd.court) f.court[c] = clamp(f.court[c] - 2, 0, 100);
+      // 138 AH Qays-Yaman polarization: privileging one tribe alienates the other
+      // (nobles slot = Qays, ulema slot = Yaman); a standing guard dampens it.
+      if (s.bookmarkId === '138ah' && (cmd.court === 'nobles' || cmd.court === 'ulema')) {
+        const rival = cmd.court === 'nobles' ? 'ulema' : 'nobles';
+        const shift = Math.max(2, 8 - f.guard * 2);
+        f.court[rival] = clamp(f.court[rival] - shift, 0, 100);
+        log(s, 'ev.polarization', { a: cmd.faction, faction: rival });
+      }
       log(s, 'ev.appeased', { a: cmd.faction, faction: cmd.court });
       break;
     }
@@ -239,6 +256,16 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     }
     case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
     case 'royalMarriage': royalMarriage(s, cmd.from, cmd.to); break;
+    case 'recruitGuard': {
+      const f = s.factions[cmd.faction]!;
+      if (f.alive && f.guard < 3 && f.treasury >= 150) {
+        f.treasury -= 150;
+        f.guard += 1;
+        f.court.saqaliba = clamp(f.court.saqaliba + 6, 0, 100);
+        log(s, 'ev.guardRecruited', { a: cmd.faction });
+      }
+      break;
+    }
     case 'offerSulh': {
       const army = s.armies.find((a) => a.id === cmd.armyId);
       if (army) offerSulh(s, army);
@@ -423,7 +450,7 @@ function tickInPlace(s: GameState): void {
     const f = s.factions[id]!;
     if (!f.alive) continue;
     for (const court of COURT_FACTIONS) {
-      if (f.court[court] >= 15) continue;
+      if (f.court[court] + f.guard * 8 >= 15) continue; // standing guard dampens coup risk
       if (court === 'saqaliba') {
         f.treasury -= 80; f.prestige = clamp(f.prestige - 15, 0, 100);
         log(s, 'ev.coup', { a: id, faction: court });
@@ -514,6 +541,34 @@ function tickInPlace(s: GameState): void {
       const tariqCourt = s.factions['tariq']!.court;
       tariqCourt.ulema = clamp(tariqCourt.ulema - s.musa.rivalry * 0.02, 0, 100);
       s.musa.rivalry = clamp(s.musa.rivalry - 0.2, 0, 100);
+    }
+  }
+
+  // 138 AH: proclamation of the Emirate + Abbasid-backed revolt.
+  if (s.bookmarkId === '138ah' && s.emirate) {
+    const umayyad = s.factions['umayyad']!;
+    if (!s.emirate.proclaimed && umayyad.alive &&
+        (s.provinces['cordoba']!.owner === 'umayyad' || provincesOf(s, 'fihri').length === 0)) {
+      s.emirate.proclaimed = true;
+      s.emirate.proclaimedTick = s.tick;
+      s.dynasties['umayyad']!.ruler.legitimacy = clamp(s.dynasties['umayyad']!.ruler.legitimacy + 20, 0, 100);
+      umayyad.prestige = clamp(umayyad.prestige + 15, 0, 100);
+      // Wavering Syrian-jund provinces adjacent to Cordoba flip if mawali are loyal.
+      if (umayyad.court.saqaliba > 60) {
+        for (const edge of ADJACENCY['cordoba'] ?? []) {
+          const prov = s.provinces[edge.to]!;
+          if (prov.owner === 'fihri') { prov.owner = 'umayyad'; prov.unrest = Math.min(prov.unrest, 15); }
+        }
+      }
+      log(s, 'ev.emirateProclaimed', { a: 'umayyad' });
+    }
+    if (s.emirate.proclaimed && !s.emirate.revoltSpawned && s.tick >= s.emirate.proclaimedTick + 6) {
+      s.emirate.revoltSpawned = true;
+      const beja = s.provinces['silves']!; // Beja / Gharb sector
+      if (beja.owner === 'umayyad') beja.owner = 'abbasidrebels';
+      s.factions['abbasidrebels']!.alive = true;
+      s.armies.push({ id: s.nextArmyId++, faction: 'abbasidrebels', province: 'silves', strength: 3500, besieging: null, mercenaryId: null, supplied: true });
+      log(s, 'ev.abbasidRevolt', { a: 'abbasidrebels', province: 'silves' });
     }
   }
 
