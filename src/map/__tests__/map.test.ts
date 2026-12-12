@@ -172,3 +172,55 @@ describe('CK3 paper-to-terrain blend', () => {
     expect(specs.size).toBeGreaterThan(2); // varied heraldry
   });
 });
+
+import { displaceEdge, organicProvinces, ringArea } from '../organicBorders';
+import { reliefElevation, reliefLighting, SNOWLINE } from '../reliefMap';
+import { seasonForMonth } from '../atmosphere';describe('organic borders, relief, seasons', () => {
+  it('shared-edge displacement is identical from both neighbors (zero cracks)', () => {
+    const a: [number, number] = [-4, 38];
+    const b: [number, number] = [-3, 39];
+    const forward = displaceEdge(a, b);
+    const backward = displaceEdge(b, a);
+    expect(forward).toEqual([...backward].reverse());
+    expect(forward[0]).toEqual(a);
+    expect(forward[forward.length - 1]).toEqual(b);
+    expect(forward.length).toBeGreaterThan(8); // subdivided, not straight
+  });
+  it('organic rebuild preserves winding sign and shared vertices', () => {
+    const organic = organicProvinces(MAP.provinces);
+    expect(organic.length).toBe(MAP.provinces.length);
+    for (let i = 0; i < MAP.provinces.length; i++) {
+      const before = MAP.provinces[i]!.polygons[0]?.[0];
+      const after = organic[i]!.polygons[0]?.[0];
+      if (!before || !after) continue;
+      expect(Math.sign(ringArea(after))).toBe(Math.sign(ringArea(before)));
+      expect(Math.abs(ringArea(after))).toBeGreaterThan(0);
+    }
+    // Adjacent provinces share exact displaced vertices along common border.
+    const vertexSet = (id: string) => new Set(
+      organic.find((p) => p.id === id)!.polygons.flatMap((poly) =>
+        poly.flatMap((ring) => ring.map(([lon, lat]) => `${lon.toFixed(5)},${lat.toFixed(5)}`))));
+    const seville = vertexSet('seville');
+    const cordoba = vertexSet('cordoba');
+    const shared = [...seville].filter((v) => cordoba.has(v));
+    expect(shared.length).toBeGreaterThan(4); // organic polyline, not 2 endpoints
+  });
+  it('anatomical elevation: ridges higher than river valleys; lighting bounded', () => {
+    expect(reliefElevation(-3.3, 37.05)).toBeGreaterThan(reliefElevation(-5.9, 37.4)); // Sierra Nevada > Guadalquivir
+    expect(reliefElevation(0.7, 42.6)).toBeGreaterThan(reliefElevation(0.8, 40.7)); // Pyrenees > Ebro
+    expect(reliefElevation(-4.0, 40.9)).toBeGreaterThan(reliefElevation(-3.7, 39.9)); // Sistema Central > Tagus
+    for (const [lon, lat] of [[-4, 40], [2, 42], [-6, 35]] as const) {
+      const light = reliefLighting(lon, lat);
+      expect(light).toBeGreaterThanOrEqual(0.45);
+      expect(light).toBeLessThanOrEqual(1.3);
+    }
+    expect(SNOWLINE.winter).toBeLessThan(SNOWLINE.summer);
+  });
+  it('seasonal mapping covers all 12 months', () => {
+    const seasons = Array.from({ length: 12 }, (_, i) => seasonForMonth(i + 1));
+    expect(seasons).toEqual([
+      'winter', 'winter', 'spring', 'spring', 'spring', 'summer',
+      'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter',
+    ]);
+  });
+});

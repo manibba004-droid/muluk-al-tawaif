@@ -20,6 +20,9 @@ import { hasTruce, inLeague } from '../engine/simulation';
 import { drawRelief, zoomBlendAlpha } from './terrainShader';
 import { coaFor, drawCoa } from './heraldry';
 import { drawAlcazar, drawEtaMarkers, drawHarborShip, drawNorthernCastle, drawQasbaProp, drawSiegeCamp } from './mapProps';
+import { organicProvinces } from './organicBorders';
+import { drawAtmosphere, seasonForMonth } from './atmosphere';
+import { drawForests, drawRoads, drawSeaTraffic } from './microGeography';
 
 interface Props {
   state: GameState; lang: Lang; selected: string | null;
@@ -35,6 +38,8 @@ const BOUNDS = {
   minY: -MAP.bbox.maxLat, maxY: -MAP.bbox.minLat,
 };
 const TERRAIN_W = 2400;
+/** Organic fractal borders shared by fill, borders, terrain and picking. */
+const ORGANIC = organicProvinces(MAP.provinces);
 
 export default function MapCanvas({ state, lang, selected, onSelect, mode = 'political' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -46,7 +51,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
   const [, setFrame] = useState(0);
   const redraw = () => setFrame((n) => n + 1);
 
-  const topology = useMemo(() => buildBorderTopology(MAP.provinces), []);
+  const topology = useMemo(() => buildBorderTopology(ORGANIC), []);
   const [phase, setPhase] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setPhase((n) => n + 1), 140);
@@ -61,14 +66,15 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     canvas.width = TERRAIN_W;
     canvas.height = Math.round((BOUNDS.maxY - BOUNDS.minY) * scale);
     const ctx = canvas.getContext('2d')!;
-    drawTerrain(ctx, canvas.width, canvas.height, MAP.provinces, (lon, lat) => {
+    drawTerrain(ctx, canvas.width, canvas.height, ORGANIC, (lon, lat) => {
       const [x, y] = project(lon, lat);
       return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
     });
     return { canvas, scale };
   }, []);
 
-  // Offscreen physical relief layer (CK3 zoomed-in), rendered once.
+  // Offscreen physical relief layer, cached per season.
+  const season = seasonForMonth(state.monthCE);
   const relief = useMemo(() => {
     if (typeof document === 'undefined') return null;
     const scale = TERRAIN_W / (BOUNDS.maxX - BOUNDS.minX);
@@ -76,14 +82,33 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     canvas.width = TERRAIN_W;
     canvas.height = Math.round((BOUNDS.maxY - BOUNDS.minY) * scale);
     const ctx = canvas.getContext('2d')!;
-    drawRelief(ctx, canvas.width, canvas.height, MAP.provinces,
+    drawRelief(ctx, canvas.width, canvas.height, ORGANIC,
       (lon, lat) => {
         const [x, y] = project(lon, lat);
         return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
       },
-      (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)]);
+      (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)], season);
+    // Living micro-geography baked into the cached layer.
+    const toCanvas = (lon: number, lat: number): [number, number] => {
+      const [x, y] = project(lon, lat);
+      return [(x - BOUNDS.minX) * scale, (y - BOUNDS.minY) * scale];
+    };
+    const landTest = (lon: number, lat: number) => ORGANIC.some((prov) =>
+      Math.hypot(prov.lon - lon, prov.lat - lat) < 1.15);
+    drawForests(ctx, canvas.width, canvas.height, toCanvas,
+      (px, py) => [(px / scale + BOUNDS.minX) / COS, -(py / scale + BOUNDS.minY)],
+      landTest, ORGANIC.map((prov) => [prov.lon, prov.lat] as [number, number]), season);
+    const roads: { from: [number, number]; to: [number, number]; kind: string }[] = [];
+    for (const prov of ORGANIC) {
+      for (const edge of ADJACENCY[prov.id] ?? []) {
+        if (prov.id >= edge.to || (edge.kind !== 'land' && edge.kind !== 'mountain_pass')) continue;
+        const other = ORGANIC.find((o) => o.id === edge.to);
+        if (other) roads.push({ from: [prov.lon, prov.lat], to: [other.lon, other.lat], kind: edge.kind });
+      }
+    }
+    drawRoads(ctx, roads, toCanvas);
     return { canvas, scale };
-  }, []);
+  }, [season]);
 
   // Offscreen color-ID picking canvas in world space.
   const picking = useMemo(() => {
@@ -92,7 +117,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     const canvas = document.createElement('canvas');
     canvas.width = surface.width; canvas.height = surface.height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    MAP.provinces.forEach((p, index) => {
+    ORGANIC.forEach((p, index) => {
       ctx.beginPath();
       for (const poly of p.polygons) for (const ring of poly) {
         ring.forEach(([lon, lat], i) => {
@@ -119,7 +144,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     if (px < 0 || py < 0 || px >= picking.surface.width || py >= picking.surface.height) return null;
     const [r, g, b] = picking.ctx.getImageData(px, py, 1, 1).data;
     const index = decodePickPixel(r!, g!, b!);
-    return index >= 0 ? MAP.provinces[index]?.id ?? null : null;
+    return index >= 0 ? ORGANIC[index]?.id ?? null : null;
   };
 
   useEffect(() => {
@@ -178,7 +203,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       ctx.closePath();
     };
     const owners = Object.fromEntries(
-      MAP.provinces.map((p) => [p.id, state.provinces[p.id]?.owner ?? '']));
+      ORGANIC.map((p) => [p.id, state.provinces[p.id]?.owner ?? '']));
     // Watercolor wash: translucent faction tint so parchment/terrain show
     // through the center; stronger inner glow along realm perimeters.
     const focusFaction = selected ? owners[selected] : state.playerFaction;
@@ -206,7 +231,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       const alpha = pid === selected ? 0xb8 : Math.round(0x7a * (1 - blend * 0.72));
       return color + alpha.toString(16).padStart(2, '0');
     };
-    for (const p of MAP.provinces) {
+    for (const p of ORGANIC) {
       const wash = washFor(p.id);
       ctx.beginPath();
       for (const poly of p.polygons) for (const ring of poly) trace(ring);
@@ -236,7 +261,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     // Hovered / selected: illuminated golden-ink highlight.
     for (const [id, width] of [[hover?.id, 1.8], [selected, 2.6]] as const) {
       if (!id) continue;
-      const p = MAP.provinces.find((prov) => prov.id === id);
+      const p = ORGANIC.find((prov) => prov.id === id);
       if (!p) continue;
       ctx.beginPath();
       for (const poly of p.polygons) for (const ring of poly) trace(ring);
@@ -264,7 +289,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     ctx.restore();
     // Strait crossing markers (animated dashed maritime links).
     const straitSeen = new Set<string>();
-    for (const p of MAP.provinces) {
+    for (const p of ORGANIC) {
       for (const edge of ADJACENCY[p.id] ?? []) {
         if (edge.kind !== 'sea_strait') continue;
         const id = [p.id, edge.to].sort().join('|');
@@ -278,7 +303,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     // Terrain mode: mountain-pass badges + supply coverage.
     if (mode === 'terrain') {
       const seen = new Set<string>();
-      for (const p of MAP.provinces) {
+      for (const p of ORGANIC) {
         for (const edge of ADJACENCY[p.id] ?? []) {
           if (edge.kind !== 'mountain_pass') continue;
           const id = [p.id, edge.to].sort().join('|');
@@ -305,7 +330,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       }
     }
     // Icons: capitals, qasba towers, ports, stability tiers.
-    for (const p of MAP.provinces) {
+    for (const p of ORGANIC) {
       const seed = PROVINCE_BY_ID.get(p.id)!;
       const [x, y] = toScreen(p.lon, p.lat);
       const isCapital = FACTION_BY_ID.get(owners[p.id] ?? '')?.capital === p.id;
@@ -340,7 +365,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
     const { realm: realmAlpha, province: provinceAlpha } = lodAlphas(view.scale);
     ctx.textAlign = 'center';
     if (realmAlpha > 0.03 && mode !== 'stability') {
-      const centers = Object.fromEntries(MAP.provinces.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
+      const centers = Object.fromEntries(ORGANIC.map((p) => [p.id, [p.lon, p.lat] as [number, number]]));
       const clusters = realmClusters(owners, ADJACENCY, centers);
       const realmLabels = clusters
         .filter((c) => c.area >= 2)
@@ -358,18 +383,43 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         ctx.globalAlpha = realmAlpha;
         ctx.translate(label.x, label.y);
         const angle = Math.max(-0.5, Math.min(0.5, label.c.angle));
-        ctx.rotate(lang === 'ar' ? 0 : angle);
         ctx.font = `bold ${label.size}px Georgia, "Noto Naskh Arabic", serif`;
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(248,240,218,0.85)';
-        ctx.strokeText(label.name, 0, 0);
         ctx.fillStyle = 'rgba(35,24,12,0.95)';
-        ctx.fillText(label.name, 0, 0);
+        ctx.shadowColor = 'rgba(248,240,218,0.9)';
+        ctx.shadowBlur = 3;
+        if (lang === 'ar') {
+          // Ligature-safe: full connected string, rotated as one unit.
+          ctx.rotate(angle * 0.6);
+          ctx.strokeText(label.name, 0, 0);
+          ctx.fillText(label.name, 0, 0);
+        } else {
+          // English: tracked letters along a gentle quadratic arc.
+          ctx.rotate(angle);
+          const text = label.name.toUpperCase();
+          const tracking = label.size * 0.16;
+          const widths = [...text].map((ch) => ctx.measureText(ch).width + tracking);
+          const total = widths.reduce((sum, w) => sum + w, 0);
+          let cursor = -total / 2;
+          [...text].forEach((ch, i) => {
+            const cx = cursor + widths[i]! / 2;
+            const tArc = total > 0 ? cx / (total / 2) : 0;
+            const cy = -(1 - tArc * tArc) * label.size * 0.55;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(tArc * 0.16);
+            ctx.strokeText(ch, 0, 0);
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+            cursor += widths[i]!;
+          });
+        }
         ctx.restore();
       }
     }
     if (provinceAlpha > 0.03) {
-      const provinceLabels = MAP.provinces.map((p) => {
+      const provinceLabels = ORGANIC.map((p) => {
         const seed = PROVINCE_BY_ID.get(p.id)!;
         const [x, y] = toScreen(p.lon, p.lat);
         const isCapital = FACTION_BY_ID.get(owners[p.id] ?? '')?.capital === p.id;
@@ -417,6 +467,9 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       drawCoa(ctx, x - 17, y - 10, 7,
         coaFor(state.dynasties[army.faction]?.ruler.dynastyId ?? army.faction, armyMuslim));
     }
+    // Ambient sea traffic (fades in with terrain) + cloud shadows/vignette.
+    if (blend > 0.05) drawSeaTraffic(ctx, toScreen, phase, blend);
+    drawAtmosphere(ctx, w, h, phase);
   });
 
   const hoverSeed = hover ? PROVINCE_BY_ID.get(hover.id) : undefined;

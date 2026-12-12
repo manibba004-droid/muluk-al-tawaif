@@ -5,6 +5,8 @@
  * Visual only — never touches simulation RNG or determinism.
  */
 import { RANGES, RIVERS, type Projector } from './terrainLayer';
+import { reliefColor } from './reliefMap';
+import type { Season } from './atmosphere';
 
 interface ProvinceShape { id: string; polygons: [number, number][][][] }
 
@@ -111,6 +113,7 @@ export function drawRelief(
   ctx: CanvasRenderingContext2D, width: number, height: number,
   provinces: ProvinceShape[], project: Projector,
   unproject: (x: number, y: number) => [number, number],
+  season: Season = 'summer',
 ): void {
   // Deep sunlit ocean.
   const ocean = ctx.createRadialGradient(width / 2, height / 2, height * 0.15, width / 2, height / 2, height);
@@ -147,7 +150,7 @@ export function drawRelief(
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const [lon, lat] = unproject(col * cell, row * cell);
-      const [r, g, b] = biomeColor(lon, lat);
+      const [r, g, b] = reliefColor(lon, lat, season);
       const idx = (row * cols + col) * 4;
       image.data[idx] = r; image.data[idx + 1] = g; image.data[idx + 2] = b;
       image.data[idx + 3] = 255;
