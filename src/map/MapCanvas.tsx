@@ -248,7 +248,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
         return '#9a8a6a66';
       }
       const color = FACTION_BY_ID.get(owner)?.color ?? '#999';
-      const alpha = pid === selected ? 0xb8 : Math.round(0x7a * (1 - blend * 0.72));
+      const alpha = Math.round(0x7a * (1 - blend * 0.72));
       return color + alpha.toString(16).padStart(2, '0');
     };
     for (const p of ORGANIC) {
@@ -257,7 +257,7 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       for (const poly of p.polygons) for (const ring of poly) trace(ring);
       ctx.fillStyle = wash;
       ctx.fill('evenodd');
-      if (mode === 'political') {
+      if (mode === 'political' && p.id !== selected) {
         ctx.save();
         ctx.clip('evenodd');
         ctx.strokeStyle = (FACTION_BY_ID.get(owners[p.id] ?? '')?.color ?? '#999') + 'cc';
@@ -285,7 +285,21 @@ export default function MapCanvas({ state, lang, selected, onSelect, mode = 'pol
       if (!p) continue;
       ctx.beginPath();
       for (const poly of p.polygons) for (const ring of poly) trace(ring);
-      ctx.strokeStyle = '#c9962e';
+      if (id === selected) {
+        // Gilded double-line rim + soft inner glow; terrain stays clear.
+        ctx.save();
+        ctx.clip('evenodd');
+        ctx.strokeStyle = 'rgba(232,199,102,0.18)';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+        ctx.restore();
+        ctx.beginPath();
+        for (const poly of p.polygons) for (const ring of poly) trace(ring);
+        ctx.strokeStyle = '#8a6a2e';
+        ctx.lineWidth = width + 2.2;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#e8c766';
       ctx.lineWidth = width;
       ctx.shadowColor = 'rgba(201,150,46,0.65)';
       ctx.shadowBlur = 6;

@@ -100,9 +100,11 @@ export function reliefColor(lon: number, lat: number, season: Season): [number, 
   b += (palette.lush[2] - b) * lush;
   const rock = Math.max(0, Math.min(1, (elevation - 0.55) / 0.25));
   r += (126 - r) * rock; g += (110 - g) * rock; b += (94 - b) * rock;
-  const ridgeNoise = fbm(lon * 9 + 31, lat * 9) * 0.16 + fbm(lon * 22, lat * 22) * 0.08;
+  const ridged = 1 - Math.abs(2 * fbm(lon * 14 + 31, lat * 14) - 1);
+  const crag = 1 - Math.abs(2 * fbm(lon * 34, lat * 34) - 1);
+  const ridgeNoise = ridged * 0.11 + crag * 0.05;
   const snow = Math.max(0, Math.min(1,
-    (elevation + ridgeNoise - 0.13 - SNOWLINE[season]) / 0.035));
+    (elevation + ridgeNoise - 0.16 - SNOWLINE[season]) / 0.018));
   r += (248 - r) * snow; g += (250 - g) * snow; b += (252 - b) * snow;
   const light = reliefLighting(lon, lat);
   return [

@@ -12,7 +12,7 @@ export interface HudResource {
   rows: BreakdownRow[]; total: string;
 }
 export interface HudAlert { id: string; labelKey: StringKey; drawer: DrawerId }
-export type DrawerId = 'realm' | 'military' | 'court' | 'intrigue' | 'characters' | 'decisions';
+export type DrawerId = 'realm' | 'military' | 'court' | 'intrigue' | 'characters' | 'decisions' | 'chronicle';
 const DRAWERS: { id: DrawerId; icon: MedievalIconName; labelKey: StringKey; shortcut: string }[] = [
   { id: 'realm', icon: 'citadel', labelKey: 'hud.realm', shortcut: 'F1' },
   { id: 'military', icon: 'scimitars', labelKey: 'hud.military', shortcut: 'F2' },
@@ -20,6 +20,7 @@ const DRAWERS: { id: DrawerId; icon: MedievalIconName; labelKey: StringKey; shor
   { id: 'intrigue', icon: 'dagger', labelKey: 'hud.intrigue', shortcut: 'F4' },
   { id: 'characters', icon: 'crown', labelKey: 'hud.characters', shortcut: 'F5' },
   { id: 'decisions', icon: 'star8', labelKey: 'hud.decisions', shortcut: 'F6' },
+  { id: 'chronicle', icon: 'qalam', labelKey: 'chronicle', shortcut: 'F7' },
 ];
 
 export interface HudProps {
@@ -67,7 +68,7 @@ export default function HudLayout(props: HudProps) {
       <div className="alertPills">
         {props.alerts.map((alert) => (
           <button key={alert.id} className="alertPill" onClick={() => setDrawer(alert.drawer)}>
-            <span className="alertDot">!</span>{t(lang, alert.labelKey)}
+            <MedievalIcon name="waxSeal" size={15} />{t(lang, alert.labelKey)}
           </button>
         ))}
       </div>
@@ -106,8 +107,12 @@ export default function HudLayout(props: HudProps) {
       )}
       {/* Bottom-left ruler corner */}
       <div className="rulerCorner">
-        <div className="stressBar" title={`${t(lang, 'hud.stress')} ${Math.round(props.stress)}/300`}>
-          <div style={{ height: `${Math.min(100, props.stress / 3)}%` }} />
+        <div className="stressGauge" title={`${t(lang, 'hud.stress')} ${Math.round(props.stress)}/300`}>
+          <MedievalIcon name="hourglass" size={13} />
+          <div className="stressBar">
+            <div style={{ height: `${Math.min(100, props.stress / 3)}%` }} />
+          </div>
+          <span>{Math.round(props.stress)}</span>
         </div>
         {props.ruler && (
           <button className="rulerPortrait" onClick={props.onOpenCharacters}

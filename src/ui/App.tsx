@@ -34,6 +34,49 @@ const provinceName = (lang: Lang, id: string) => {
   return p ? (lang === 'ar' ? p.nameAr : p.nameEn) : id;
 };
 
+
+/** Handcrafted procedural terrain vignette for the province header. */
+function TerrainVignette({ terrain }: { terrain: string }) {
+  return (
+    <svg className="terrainVignette" viewBox="0 0 320 64" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="320" height="64" fill="#c9b183" />
+      <circle cx="282" cy="14" r="9" fill="#e8c766" />
+      {terrain === 'mountains' && (<>
+        <path d="M0 64 L70 14 L120 44 L180 8 L240 42 L320 20 V64 Z" fill="#6d5b44" />
+        <path d="M180 8 l-13 16 h26 zM70 14 l-10 12 h20 z" fill="#f3e5c3" />
+        <g fill="#3d2c1c"><rect x="238" y="26" width="16" height="26" />
+          <path d="M236 26 h20 l-4 -8 h-12 z" /></g>
+      </>)}
+      {terrain === 'plains' && (<>
+        <path d="M0 44 Q160 34 320 42 V64 H0 Z" fill="#97824e" />
+        <path d="M0 58 Q120 48 320 56" fill="none" stroke="#4d6577" strokeWidth="6" />
+        {[50, 110, 180, 250].map((x) => (
+          <g key={x}><path d={`M${x} 46 v-12`} stroke="#5e4630" strokeWidth="3" />
+            <circle cx={x} cy="28" r="11" fill="#6d7a4a" /></g>
+        ))}
+      </>)}
+      {terrain === 'hills' && (<>
+        <path d="M0 64 Q90 26 180 40 T320 34 V64 Z" fill="#8a7a52" />
+        <path d="M20 52 h280M40 42 h240" stroke="#6d5b44" strokeWidth="3" />
+        <g fill="#3d2c1c"><rect x="140" y="12" width="42" height="26" />
+          <rect x="140" y="6" width="10" height="10" /><rect x="172" y="6" width="10" height="10" /></g>
+      </>)}
+      {(terrain === 'coast' || terrain === 'desert') && (<>
+        <path d="M0 40 Q160 30 320 38 V64 H0 Z" fill="#33495c" />
+        <path d="M0 40 h320" stroke="#cbb98a" strokeWidth="7" />
+        {[60, 120, 180].map((x) => (
+          <path key={x} d={`M${x} 40 V22 a14 14 0 0 1 28 0 V40`} fill="none" stroke="#5e4630" strokeWidth="4" />
+        ))}
+        <g transform="translate(258 34)">
+          <path d="M-18 12 h36 l-7 8 h-22 z" fill="#3d2c1c" />
+          <path d="M0 10 V-20 L20 8 Z" fill="#f3e5c3" stroke="#9e7e43" />
+        </g>
+      </>)}
+      <rect x="2" y="2" width="316" height="60" fill="none" stroke="#9e7e43" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [bookmarkId, setBookmarkId] = useState(BOOKMARKS[0]!.id);
@@ -230,6 +273,13 @@ export default function App() {
   }
   const drawerContent = (drawer: DrawerId) => {
     switch (drawer) {
+      case 'chronicle': return (
+        <ul className="chronicleList">
+          {[...state.log].reverse().slice(0, 60).map((e, i) => (
+            <li key={`${e.tick}-${i}`}>{eventText(e.key, e.params)}</li>
+          ))}
+        </ul>
+      );
       case 'realm': return (<>
         <p>{factionName(lang, state.playerFaction)} — {myProvinces.length} {t(lang, 'provinces')}</p>
         <p>{t(lang, 'hud.tax')}: +{taxIncome}{t(lang, 'hud.perMonth')}</p>
@@ -542,7 +592,7 @@ export default function App() {
             <h2>{t(lang, 'province')} <button className="drawerClose" onClick={() => setProvinceOpen(false)}>×</button></h2>
             {selSeed && selState ? (
               <dl className="inspect">
-                <div className={`terrainStrip terrain-${selSeed.terrain}`} aria-hidden="true" />
+                <TerrainVignette terrain={selSeed.terrain} />
                 <dt>{provinceName(lang, selSeed.id)}</dt>
                 <dd className="inspectOwner">
                   <span className="swatch" style={{ background: FACTION_BY_ID.get(selState.owner)?.color }} />
@@ -615,14 +665,6 @@ export default function App() {
               ) : null;
             })()}
           </section>
-          <section className="chronicle">
-            <h2>{t(lang, 'chronicle')}</h2>
-            <ul>
-              {[...state.log].reverse().slice(0, 40).map((e, i) => (
-                <li key={`${e.tick}-${i}`}>{eventText(e.key, e.params)}</li>
-              ))}
-            </ul>
-          </section>
         </aside>
       </main>
       {showDirectory && (
@@ -673,7 +715,7 @@ export default function App() {
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
         return ev ? (
-          <EventModal event={ev} lang={lang} courtLabel={courtLabel} characters={state.characters} hijriYear={hijri.year}
+          <EventModal event={ev} lang={lang} courtLabel={courtLabel} characters={state.characters} hijriYear={hijri.year} ruler={rulerCharacter}
             dateLabel={`${monthsAH[hijri.month - 1]} ${hijri.year} ${lang === 'ar' ? 'هـ' : 'AH'} · ${monthsCE[state.monthCE - 1]} ${state.yearCE} ${lang === 'ar' ? 'م' : 'CE'}`}
             onChoice={(choiceIndex) => dispatch({ type: 'eventChoice', choiceIndex })} />
         ) : null;
