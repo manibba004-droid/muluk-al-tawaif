@@ -1,5 +1,6 @@
 import type { DynastyState, Marriage } from './dynasty';
 import type { ActiveEvent } from './events';
+import type { CharacterMap, CourtOffice } from './characters';
 
 export type CourtFactionId = 'nobles' | 'berbers' | 'saqaliba' | 'ulema';
 export const COURT_FACTIONS: CourtFactionId[] = ['nobles', 'berbers', 'saqaliba', 'ulema'];
@@ -12,7 +13,7 @@ export interface FactionState {
 export interface ProvinceState { id: string; owner: string; garrison: number; food: number; unrest: number; sulhUntilTick: number }
 export interface Army {
   id: number; faction: string; province: string; strength: number;
-  besieging: string | null; mercenaryId: number | null; supplied: boolean;
+  besieging: string | null; mercenaryId: number | null; supplied: boolean; commanderId?: string;
 }
 export interface Tribute { payer: string; receiver: string; amount: number; untilTick: number }
 export interface Truce { a: string; b: string; untilTick: number }
@@ -35,6 +36,7 @@ export interface GameState {
   musa: { arrived: boolean; rivalry: number } | null; // 92 AH command rivalry
   emirate: { proclaimed: boolean; proclaimedTick: number; revoltSpawned: boolean } | null; // 138 AH
   flags: string[]; triggeredEventIds: string[]; pendingEvent: ActiveEvent | null;
+  characters: CharacterMap;
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -51,4 +53,7 @@ export type Command =
   | { type: 'royalMarriage'; from: string; to: string }
   | { type: 'offerSulh'; armyId: number }
   | { type: 'recruitGuard'; faction: string }
-  | { type: 'eventChoice'; choiceIndex: number };
+  | { type: 'eventChoice'; choiceIndex: number }
+  | { type: 'assignCommander'; characterId: string; armyId: number }
+  | { type: 'appointScholar'; characterId: string; office: CourtOffice }
+  | { type: 'inviteScholar'; characterId: string };

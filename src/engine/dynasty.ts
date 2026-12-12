@@ -131,6 +131,9 @@ export interface SuccessionContext {
   tick: number; yearCE: number;
   court: Record<CourtFactionId, number>;
   christian: boolean;
+  /** Family-tree successor (eldest son/brother/claimant) when known. */
+  successor?: { nameEn: string; nameAr: string; birthYear: number } | undefined;
+  mortalityMultiplier?: number; // court physician reduces royal mortality
 }
 
 /**
@@ -177,9 +180,11 @@ export function dynastyTick(
   }
 
   // Age-based mortality / succession.
-  if (nextRandom(rng) >= mortalityChance(rulerAge(ruler, ctx.yearCE))) return null;
+  if (nextRandom(rng) >= mortalityChance(rulerAge(ruler, ctx.yearCE)) * (ctx.mortalityMultiplier ?? 1)) return null;
 
-  const heir = dynasty.heir;
+  const heir = ctx.successor
+    ? { nameEn: ctx.successor.nameEn, nameAr: ctx.successor.nameAr, birthYear: ctx.successor.birthYear }
+    : dynasty.heir;
   if (dynasty.successionType === 'command_mandate') {
     const names = ctx.christian ? CHRISTIAN_NAMES : SUCCESSOR_NAMES;
     const name = names[randInt(rng, 0, names.length - 1)]!;

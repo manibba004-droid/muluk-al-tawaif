@@ -10,6 +10,9 @@ import {
 import { startingDynasties } from './data/rulers';
 import { applyEventEffects, nextEligibleEvent } from './events';
 import { HISTORICAL_EVENTS } from './data/events';
+import { aliveInEra, getLineOfSuccession, type Character } from './characters';
+import { CHARACTER_PACKS, BOOKMARK_YEAR_HIJRI } from './data/characters/index';
+import { generateAndalusiName } from './onomastics';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -37,7 +40,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
     mercenaries: [], log: [], dynasties: {}, marriages: [], musa: null, emirate: null,
-    flags: [], triggeredEventIds: [], pendingEvent: null, almoravid: null, nextArmyId: 1, nextMercId: 1,
+    flags: [], triggeredEventIds: [], pendingEvent: null, characters: {}, almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -47,6 +50,12 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     };
   }
   state.dynasties = startingDynasties(bookmark.id, FACTIONS.map((d) => d.id));
+  const bookmarkYearHijri = BOOKMARK_YEAR_HIJRI[bookmark.id] ?? 422;
+  for (const character of CHARACTER_PACKS[bookmark.id] ?? []) {
+    if (aliveInEra(character, bookmarkYearHijri)) {
+      state.characters[character.id] = structuredClone(character);
+    }
+  }
   for (const seedProv of PROVINCE_SEEDS) {
     const owner = bookmark.owners[seedProv.id] ?? 'seville';
     state.provinces[seedProv.id] = {
@@ -184,7 +193,9 @@ export function attritionFor(s: GameState, army: Army): number {
   if (!isSupplied(s, army)) return Math.ceil(army.strength * 0.09);
   const path = findSupplyPath(s, army.faction, army.province)!;
   const passes = path.kinds.filter((k) => k === 'mountain_pass' || k === 'sea_strait').length;
-  return Math.ceil(army.strength * 0.008 * passes);
+  const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
+  const mitigation = commander ? Math.min(0.7, commander.martial * 0.06) : 0;
+  return Math.ceil(army.strength * 0.008 * passes * (1 - mitigation));
 }
 
 /* ---------------- diplomacy ---------------- */
@@ -259,6 +270,51 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
     }
     case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
     case 'royalMarriage': royalMarriage(s, cmd.from, cmd.to); break;
+    case 'assignCommander': {
+      const character = s.characters[cmd.characterId];
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      if (character?.alive && army && army.faction === s.playerFaction &&
+          character.factionId === s.playerFaction &&
+          (character.role === 'commander' || character.martial >= 6)) {
+        army.commanderId = character.id;
+        character.assignedArmyId = army.id;
+        character.locationProvinceId = army.province;
+        log(s, 'ev.commanderAssigned', { a: s.playerFaction, rulerEn: character.name.en, rulerAr: character.name.ar });
+      }
+      break;
+    }
+    case 'appointScholar': {
+      const character = s.characters[cmd.characterId];
+      if (character?.alive && character.role === 'scholar' && character.factionId === s.playerFaction) {
+        for (const other of Object.values(s.characters)) {
+          if (other.factionId === s.playerFaction && other.courtOffice === cmd.office) delete other.courtOffice;
+        }
+        character.courtOffice = cmd.office;
+        log(s, 'ev.scholarAppointed', { a: s.playerFaction, rulerEn: character.name.en, rulerAr: character.name.ar });
+      }
+      break;
+    }
+    case 'inviteScholar': {
+      const character = s.characters[cmd.characterId];
+      const me = s.factions[s.playerFaction]!;
+      if (character?.alive && character.role === 'scholar' &&
+          character.factionId !== s.playerFaction && me.treasury >= 80 &&
+          FACTION_BY_ID.get(character.factionId)?.polityGroup === 'andalusi_muslim') {
+        me.treasury -= 80;
+        // Discontent/unappointed scholars accept more readily (seeded PRNG).
+        const acceptChance = (character.courtOffice ? 0.25 : 0.6) + (100 - character.loyalty) / 250;
+        if (nextRandom(s) < acceptChance) {
+          character.factionId = s.playerFaction;
+          delete character.courtOffice;
+          character.locationProvinceId = FACTION_BY_ID.get(s.playerFaction)!.capital;
+          character.loyalty = 75;
+          log(s, 'ev.scholarInvited', { a: s.playerFaction, rulerEn: character.name.en, rulerAr: character.name.ar });
+        } else {
+          log(s, 'ev.scholarRefused', { a: s.playerFaction, rulerEn: character.name.en, rulerAr: character.name.ar });
+        }
+      }
+      break;
+    }
     case 'eventChoice': {
       const pending = s.pendingEvent;
       if (pending) {
@@ -373,6 +429,17 @@ function royalMarriage(s: GameState, from: string, to: string): void {
     dynasty.ruler.legitimacy = clamp(dynasty.ruler.legitimacy + MARRIAGE_LEGITIMACY_BOOST, 0, 100);
     s.factions[id]!.prestige = clamp(s.factions[id]!.prestige + 3, 0, 100);
   }
+  // Link two real characters across the polities.
+  const findSpouse = (faction: string) => Object.values(s.characters)
+    .filter((c) => c.alive && c.factionId === faction && c.spouseIds.length === 0 &&
+      (c.role === 'family' || c.role === 'ruler'))
+    .sort((x, y) => x.birthYearHijri - y.birthYearHijri)[0];
+  const spouseA = findSpouse(from);
+  const spouseB = findSpouse(to);
+  if (spouseA && spouseB && spouseA.id !== spouseB.id) {
+    spouseA.spouseIds.push(spouseB.id);
+    spouseB.spouseIds.push(spouseA.id);
+  }
   log(s, 'ev.royalMarriage', { a: from, b: to });
 }
 
@@ -406,7 +473,7 @@ function tickInPlace(s: GameState): void {
       const sulhFactor = prov.sulhUntilTick > s.tick ? 0.6 : 1; // sulh: lower tax output
       const unrestFactor = 1 - prov.unrest / 200;
       return sum + (PROVINCE_BY_ID.get(pid)?.wealth ?? 0) * sulhFactor * unrestFactor;
-    }, 0) * 2.2 * taxMult);
+    }, 0) * 2.2 * taxMult * (Object.values(s.characters).some((c) => c.alive && c.factionId === id && c.courtOffice === 'vizier') ? 1.05 : 1));
     const upkeep = Math.round(s.armies.filter((a) => a.faction === id && a.mercenaryId === null).reduce((sum, a) => sum + a.strength, 0) * 0.006);
     f.treasury += income - upkeep;
     f.warExhaustion = clamp(f.warExhaustion - 1, 0, 100);
@@ -506,8 +573,10 @@ function tickInPlace(s: GameState): void {
       s.factions[army.faction]!.treasury -= Math.round(3 * traitUpkeepMultiplier(s.dynasties[army.faction]!.ruler));
       const prov = s.provinces[army.besieging]!;
       const fort = PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3;
-      prov.food -= Math.max(2, Math.round(army.strength / 500) - Math.floor(fort / 3));
-      prov.garrison -= Math.max(10, Math.round(army.strength * 0.012) - fort * 4);
+      const commander = army.commanderId ? s.characters[army.commanderId] : undefined;
+      const siegeFactor = commander ? 0.8 + commander.martial * 0.05 : 1;
+      prov.food -= Math.max(2, Math.round((army.strength / 500) * siegeFactor) - Math.floor(fort / 3));
+      prov.garrison -= Math.max(10, Math.round(army.strength * 0.012 * siegeFactor) - fort * 4);
       army.strength -= Math.max(5, Math.round(prov.garrison * 0.01));
       if (prov.food <= 0 || prov.garrison <= 0) {
         const oldOwner = prov.owner;
@@ -532,9 +601,18 @@ function tickInPlace(s: GameState): void {
   for (const id of sortedIds(s.factions)) {
     const f = s.factions[id]!;
     if (!f.alive) continue;
+    const rulerChar = Object.values(s.characters).find((c) => c.alive && c.role === 'ruler' && c.factionId === id);
+    const hijriYear = Math.round((s.yearCE - 622) * 33 / 32);
+    const successorChar = rulerChar ? getLineOfSuccession(s.characters, rulerChar.id, hijriYear)[0] : undefined;
+    const hasPhysician = Object.values(s.characters).some((c) => c.alive && c.factionId === id && c.courtOffice === 'physician');
     const event = dynastyTick(s, id, s.dynasties[id]!, {
       tick: s.tick, yearCE: s.yearCE, court: f.court,
       christian: FACTION_BY_ID.get(id)?.kind === 'christian',
+      successor: successorChar ? {
+        nameEn: successorChar.name.en, nameAr: successorChar.name.ar,
+        birthYear: s.yearCE - (hijriYear - successorChar.birthYearHijri),
+      } : undefined,
+      mortalityMultiplier: hasPhysician ? 0.6 : 1,
     });
     if (event) {
       if (event.kind === 'usurpation') {
@@ -606,6 +684,77 @@ function tickInPlace(s: GameState): void {
   }
 
   runAI(s);
+
+  // Characters: mortality, births, scholar bonuses, pretenders (seeded PRNG).
+  {
+    const hijriYear = Math.round((s.yearCE - 622) * 33 / 32);
+    for (const character of Object.values(s.characters).sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      if (!character.alive) continue;
+      const age = hijriYear - character.birthYearHijri;
+      const deathChance = age < 50 ? 0.0004 : age < 65 ? 0.002 : age < 80 ? 0.006 : 0.02;
+      if (nextRandom(s) < deathChance) {
+        character.alive = false;
+        delete character.courtOffice;
+        if (character.factionId === s.playerFaction) {
+          log(s, 'ev.characterDied', { a: character.factionId, rulerEn: character.name.en, rulerAr: character.name.ar });
+        }
+        continue;
+      }
+      // Births to married dynasty couples.
+      if (character.gender === 'F' && age >= 16 && age <= 40 && character.spouseIds.length > 0 &&
+          nextRandom(s) < 0.008) {
+        const father = s.characters[character.spouseIds[0]!];
+        if (father?.alive) {
+          const gender = nextRandom(s) < 0.5 ? 'M' : 'F';
+          const name = generateAndalusiName(s, gender, father.name.en);
+          const childId = `child-${s.tick}-${character.id}`;
+          const child: Character = {
+            id: childId, name, gender, birthYearHijri: hijriYear,
+            alive: true, isHistorical: false,
+            fatherId: father.id, motherId: character.id, spouseIds: [],
+            role: 'family', factionId: father.factionId,
+            locationProvinceId: character.locationProvinceId,
+            martial: 3 + Math.floor(nextRandom(s) * 6),
+            statecraft: 3 + Math.floor(nextRandom(s) * 6),
+            learning: 3 + Math.floor(nextRandom(s) * 6),
+            loyalty: 80, traits: ['just'],
+          };
+          const childDynasty = father.dynastyId ?? character.dynastyId;
+          if (childDynasty) child.dynastyId = childDynasty;
+          s.characters[childId] = child;
+          if (child.factionId === s.playerFaction) {
+            log(s, 'ev.characterBorn', { a: child.factionId, rulerEn: name.en, rulerAr: name.ar });
+          }
+        }
+      }
+    }
+    // Scholar office bonuses for the player realm.
+    const me = s.factions[s.playerFaction]!;
+    for (const character of Object.values(s.characters)) {
+      if (!character.alive || character.factionId !== s.playerFaction || !character.courtOffice) continue;
+      if (character.courtOffice === 'qadi') me.court.ulema = clamp(me.court.ulema + 0.3, 0, 100);
+      if (character.courtOffice === 'poet') {
+        me.court.nobles = clamp(me.court.nobles + 0.3, 0, 100);
+        me.prestige = clamp(me.prestige + 0.1, 0, 100);
+      }
+      if (character.courtOffice === 'vizier') me.court.nobles = clamp(me.court.nobles + 0.1, 0, 100);
+    }
+    // Pretenders: disloyal adult dynasty males when legitimacy collapses.
+    const rulerLegitimacy = s.dynasties[s.playerFaction]!.ruler.legitimacy;
+    for (const character of Object.values(s.characters)) {
+      if (!character.alive || character.factionId !== s.playerFaction || character.role === 'ruler') continue;
+      const age = hijriYear - character.birthYearHijri;
+      const shouldClaim = rulerLegitimacy < 30 && character.gender === 'M' && age >= 16 &&
+        character.loyalty < 50 && !!character.dynastyId;
+      if (shouldClaim && !character.isClaimant) {
+        character.isClaimant = true;
+        me.court.nobles = clamp(me.court.nobles - 5, 0, 100);
+        log(s, 'ev.pretender', { a: s.playerFaction, rulerEn: character.name.en, rulerAr: character.name.ar });
+      } else if (!shouldClaim && character.isClaimant) {
+        character.isClaimant = false;
+      }
+    }
+  }
 
   // Declarative historical events: deterministic lexicographical evaluation.
   if (!s.pendingEvent) {

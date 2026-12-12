@@ -11,6 +11,7 @@ import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
 import { activeMarriage, factionMarried, rulerAge } from '../engine/dynasty';
 import { HISTORICAL_EVENTS } from '../engine/data/events';
 import { EventModal } from './EventModal';
+import { CharacterDirectory } from './CharacterDirectory';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 
 const factionName = (lang: Lang, id: string) => {
@@ -31,6 +32,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>('algeciras');
   const [previewFaction, setPreviewFaction] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [showDirectory, setShowDirectory] = useState(false);
   const [speed, setSpeed] = useState(900);
 
   const dispatch = (cmd: Command) => setState((s) => applyCommand(s, cmd));
@@ -115,6 +117,7 @@ export default function App() {
           </label>
           <button className="langBtn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{t(lang, 'language')}</button>
         </div>
+        <button onClick={() => setShowDirectory(true)}>{t(lang, 'characters')}</button>
       </header>
 
       <main>
@@ -341,6 +344,13 @@ export default function App() {
           </section>
         </aside>
       </main>
+      {showDirectory && (
+        <CharacterDirectory state={state} lang={lang} hijriYear={hijri.year}
+          onClose={() => setShowDirectory(false)}
+          onAssign={(characterId, armyId) => dispatch({ type: 'assignCommander', characterId, armyId })}
+          onAppoint={(characterId, office) => dispatch({ type: 'appointScholar', characterId, office })}
+          onInvite={(characterId) => dispatch({ type: 'inviteScholar', characterId })} />
+      )}
       {state.pendingEvent && (() => {
         const ev = HISTORICAL_EVENTS.find((e) => e.id === state.pendingEvent!.eventId);
         return ev ? (

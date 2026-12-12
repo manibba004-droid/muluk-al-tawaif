@@ -85,3 +85,16 @@ main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 0; height: ca
 .eventChoice small { opacity: .75; font-size: 12.5px; }
 .effectRow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .effectRow em { font-style: normal; font-size: 12px; border: 1px solid var(--gold); border-radius: 8px; padding: 0 7px; background: rgba(181,137,60,.16); }
+
+.directoryModal { max-width: 880px; max-height: 88vh; overflow: auto; }
+.dirTabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dirTabs input { flex: 1; min-width: 140px; padding: 6px 8px; }
+.dirBody { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.charList { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow: auto; }
+.charRow { width: 100%; text-align: start; display: flex; flex-direction: column; margin-bottom: 4px; }
+.charRow span { font-size: 12px; opacity: .75; }
+.charDetail button { margin: 3px 3px 3px 0; }
+.familyTree { max-height: 30vh; overflow: auto; }
+.treeNode { background: none; border: none; text-align: start; padding: 2px 4px; font-size: 13.5px; cursor: pointer; }
+.treeNode:hover { text-decoration: underline; }
+@media (max-width: 700px) { .dirBody { grid-template-columns: 1fr; } }
