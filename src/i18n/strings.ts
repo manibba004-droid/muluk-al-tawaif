@@ -45,6 +45,16 @@ export const STRINGS = {
     'ev.almoravidAnnex': 'The Almoravids annexed {a}. The Taifa age ends there.',
     'ev.appeased': '{a} appeased the {faction}.',
     'ev.armyMoved': 'The army of {a} marched to {province}.',
+    ruler: 'Ruler', legitimacy: 'Legitimacy', heir: 'Heir', noHeir: 'No heir', regency: 'Regency',
+    royalMarriage: 'Royal marriage with {faction}', married: 'Married', age: 'age {age}',
+    'trait.just': 'Just', 'trait.pious': 'Pious', 'trait.warlike': 'Warlike', 'trait.diplomatic': 'Diplomatic',
+    'trait.greedy': 'Greedy', 'trait.cruel': 'Cruel', 'trait.scholarly': 'Scholarly',
+    'trait.charismatic': 'Charismatic', 'trait.paranoid': 'Paranoid', 'trait.generous': 'Generous',
+    'ev.succession': '{ruler} succeeded to the throne of {a}.',
+    'ev.regency': 'A regency crisis grips {a}: {ruler} holds power for a minor heir.',
+    'ev.usurpation': '{ruler} usurped the throne of {a}!',
+    'ev.royalMarriage': 'A royal marriage binds {a} and {b}.',
+
   },
   ar: {
     title: 'ملوك الطوائف', subtitle: 'ملوك الطوائف — الأندلس والمغرب',
@@ -90,6 +100,16 @@ export const STRINGS = {
     'ev.almoravidAnnex': 'ضمّ المرابطون {a}. انتهى عهد الطوائف هناك.',
     'ev.appeased': 'استرضى {a} فئة {faction}.',
     'ev.armyMoved': 'زحف جيش {a} إلى {province}.',
+    ruler: 'الحاكم', legitimacy: 'الشرعية', heir: 'ولي العهد', noHeir: 'لا ولي عهد', regency: 'وصاية على العرش',
+    royalMarriage: 'زواج ملكي مع {faction}', married: 'متزوج', age: 'العمر {age}',
+    'trait.just': 'عادل', 'trait.pious': 'تقي', 'trait.warlike': 'محارب', 'trait.diplomatic': 'دبلوماسي',
+    'trait.greedy': 'طماع', 'trait.cruel': 'قاسٍ', 'trait.scholarly': 'عالِم',
+    'trait.charismatic': 'مهيب', 'trait.paranoid': 'مرتاب', 'trait.generous': 'كريم',
+    'ev.succession': 'خلف {ruler} على عرش {a}.',
+    'ev.regency': 'أزمة وصاية في {a}: يمسك {ruler} بالسلطة لولي عهد قاصر.',
+    'ev.usurpation': 'اغتصب {ruler} عرش {a}!',
+    'ev.royalMarriage': 'ربط زواج ملكي بين {a} و{b}.',
+
   },
 } as const;
 export type StringKey = keyof typeof STRINGS.en;

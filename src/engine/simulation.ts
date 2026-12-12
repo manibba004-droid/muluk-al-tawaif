@@ -3,6 +3,11 @@ import { PROVINCE_SEEDS, PROVINCE_BY_ID } from './data/provinces';
 import { ADJACENCY, edgeBetween, type EdgeKind } from './mapData';
 import { nextRandom, randInt, seedFromString } from './rng';
 import { COURT_FACTIONS, type Army, type Command, type CourtFactionId, type GameState } from './types';
+import {
+  dynastyTick, factionMarried, prestigePenaltyMultiplier, traitCourtDrift,
+  MARRIAGE_LEGITIMACY_BOOST, MARRIAGE_MONTHS,
+} from './dynasty';
+import { startingDynasties } from './data/rulers';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const sortedIds = (r: Record<string, unknown>) => Object.keys(r).sort();
@@ -28,7 +33,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
     tick: 0, yearCE: bookmark.startYearCE, monthCE: bookmark.startMonth,
     rngState: typeof seed === 'number' ? seed >>> 0 : seedFromString(seed),
     factions: {}, provinces: {}, armies: [], tributes: [], truces: [], leagues: [],
-    mercenaries: [], log: [], almoravid: null, nextArmyId: 1, nextMercId: 1,
+    mercenaries: [], log: [], dynasties: {}, marriages: [], almoravid: null, nextArmyId: 1, nextMercId: 1,
   };
   for (const def of FACTIONS) {
     state.factions[def.id] = {
@@ -37,6 +42,7 @@ export function createGame(bookmarkId: string, playerFaction: string, seed: stri
       warExhaustion: 0, alive: true,
     };
   }
+  state.dynasties = startingDynasties(bookmark.id, FACTIONS.map((d) => d.id));
   for (const seedProv of PROVINCE_SEEDS) {
     const owner = bookmark.owners[seedProv.id] ?? 'seville';
     state.provinces[seedProv.id] = {
@@ -219,6 +225,7 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       break;
     }
     case 'callAlmoravids': callAlmoravids(s, cmd.faction); break;
+    case 'royalMarriage': royalMarriage(s, cmd.from, cmd.to); break;
   }
   return s;
 }
@@ -251,11 +258,26 @@ function moveArmy(s: GameState, army: Army, target: string): void {
   if (hostile) {
     army.besieging = target;
     s.factions[army.faction]!.warExhaustion = clamp(s.factions[army.faction]!.warExhaustion + 4, 0, 100);
+    s.factions[army.faction]!.prestige = clamp(
+      s.factions[army.faction]!.prestige - 1 * prestigePenaltyMultiplier(s.dynasties[army.faction]!.ruler, 'war'), 0, 100);
     log(s, 'ev.siegeStarted', { a: army.faction, province: target });
   } else {
     army.besieging = null;
     log(s, 'ev.armyMoved', { a: army.faction, province: target });
   }
+}
+
+function royalMarriage(s: GameState, from: string, to: string): void {
+  if (from === to || !s.factions[from]?.alive || !s.factions[to]?.alive) return;
+  if (factionMarried(s.marriages, from, s.tick) || factionMarried(s.marriages, to, s.tick)) return;
+  s.marriages.push({ a: from, b: to, untilTick: s.tick + MARRIAGE_MONTHS });
+  addTruce(s, from, to, MARRIAGE_MONTHS); // timed non-aggression pact
+  for (const id of [from, to]) {
+    const dynasty = s.dynasties[id]!;
+    dynasty.ruler.legitimacy = clamp(dynasty.ruler.legitimacy + MARRIAGE_LEGITIMACY_BOOST, 0, 100);
+    s.factions[id]!.prestige = clamp(s.factions[id]!.prestige + 3, 0, 100);
+  }
+  log(s, 'ev.royalMarriage', { a: from, b: to });
 }
 
 function callAlmoravids(s: GameState, faction: string): void {
@@ -291,6 +313,8 @@ function tickInPlace(s: GameState): void {
     f.court.berbers = clamp(f.court.berbers - (f.warExhaustion > 40 ? 2 : 0) + (paying ? -1 : 0), 0, 100);
     f.court.saqaliba = clamp(f.court.saqaliba + (f.treasury < 0 ? -3 : 0), 0, 100);
     f.court.ulema = clamp(f.court.ulema + (f.taxRate === 2 ? -2 : 0) - (paying ? 2 : 0), 0, 100);
+    const ruler = s.dynasties[id]?.ruler;
+    if (ruler) for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] + traitCourtDrift(ruler, c), 0, 100);
     // Garrison food slowly restocks in peacetime provinces.
     for (const pid of provs) {
       const p = s.provinces[pid]!;
@@ -306,11 +330,11 @@ function tickInPlace(s: GameState): void {
     if (payer.treasury < t.amount) {
       s.tributes = s.tributes.filter((x) => x !== t);
       s.truces = s.truces.filter((x) => pairKey(x.a, x.b) !== pairKey(t.payer, t.receiver));
-      payer.prestige = clamp(payer.prestige - 10, 0, 100);
+      payer.prestige = clamp(payer.prestige - 10 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
       log(s, 'ev.tributeBankrupt', { a: t.payer, b: t.receiver });
     } else {
       payer.treasury -= t.amount; receiver.treasury += t.amount;
-      payer.prestige = clamp(payer.prestige - 0.4, 0, 100);
+      payer.prestige = clamp(payer.prestige - 0.4 * prestigePenaltyMultiplier(s.dynasties[t.payer]!.ruler, 'tribute'), 0, 100);
       if (t.payer === s.playerFaction || t.receiver === s.playerFaction) {
         log(s, 'ev.tributePaid', { a: t.payer, b: t.receiver, amount: t.amount });
       }
@@ -393,6 +417,28 @@ function tickInPlace(s: GameState): void {
   }
   s.armies = s.armies.filter((a) => a.strength > 50);
   for (const id of sortedIds(s.factions)) s.factions[id]!.alive = provincesOf(s, id).length > 0;
+
+  // Dynasties: succession, regency and usurpation crises.
+  for (const id of sortedIds(s.factions)) {
+    const f = s.factions[id]!;
+    if (!f.alive) continue;
+    const event = dynastyTick(s, id, s.dynasties[id]!, {
+      tick: s.tick, yearCE: s.yearCE, court: f.court,
+      christian: FACTION_BY_ID.get(id)?.kind === 'christian',
+    });
+    if (event) {
+      if (event.kind === 'usurpation') {
+        f.prestige = clamp(f.prestige - 12, 0, 100);
+        f.treasury -= 60;
+        for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] + 10, 0, 100);
+      } else if (event.kind === 'regency') {
+        f.prestige = clamp(f.prestige - 6, 0, 100);
+        for (const c of COURT_FACTIONS) f.court[c] = clamp(f.court[c] - 8, 0, 100);
+      }
+      log(s, `ev.${event.kind}`, { a: id, rulerEn: event.rulerEn, rulerAr: event.rulerAr });
+    }
+  }
+  s.marriages = s.marriages.filter((m) => m.untilTick > s.tick);
 
   runAI(s);
 

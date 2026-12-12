@@ -8,6 +8,7 @@ import {
   hasTruce, inLeague, tributeBetween, isSupplied,
 } from '../engine/simulation';
 import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
+import { activeMarriage, factionMarried, rulerAge } from '../engine/dynasty';
 import { t, type Lang, type StringKey } from '../i18n/strings';
 
 const factionName = (lang: Lang, id: string) => {
@@ -75,6 +76,7 @@ export default function App() {
     if (typeof params.b === 'string') resolved.b = factionName(lang, params.b);
     if (typeof params.province === 'string') resolved.province = provinceName(lang, params.province);
     if (typeof params.faction === 'string') resolved.faction = t(lang, params.faction as StringKey);
+    if (typeof params.rulerEn === 'string') resolved.ruler = lang === 'ar' ? String(params.rulerAr ?? params.rulerEn) : params.rulerEn;
     return t(lang, key as StringKey, resolved);
   };
 
@@ -159,6 +161,34 @@ export default function App() {
 
           <section>
             <h2>{t(lang, 'court')}</h2>
+            {(() => {
+              const dynasty = state.dynasties[state.playerFaction]!;
+              const ruler = dynasty.ruler;
+              return (
+                <div className="rulerBox">
+                  <div className="rulerName">
+                    {lang === 'ar' ? ruler.nameAr : ruler.nameEn}
+                    <span> · {t(lang, 'age', { age: rulerAge(ruler, state.yearCE) })}</span>
+                    {dynasty.regencyUntilTick > state.tick && <em className="aiBadge">{t(lang, 'regency')}</em>}
+                  </div>
+                  <div className="traitRow">
+                    {ruler.traits.map((trait) => (
+                      <span key={trait} className="traitChip">{t(lang, `trait.${trait}` as StringKey)}</span>
+                    ))}
+                  </div>
+                  <div className="courtRow">
+                    <span>{t(lang, 'legitimacy')}</span>
+                    <div className="bar"><div style={{ width: `${ruler.legitimacy}%` }} className={ruler.legitimacy < 25 ? 'danger' : ''} /></div>
+                    <b>{Math.round(ruler.legitimacy)}</b>
+                  </div>
+                  <p className="desc">
+                    {t(lang, 'heir')}: {dynasty.heir
+                      ? `${lang === 'ar' ? dynasty.heir.nameAr : dynasty.heir.nameEn} · ${t(lang, 'age', { age: state.yearCE - dynasty.heir.birthYear })}`
+                      : t(lang, 'noHeir')}
+                  </p>
+                </div>
+              );
+            })()}
             {COURT_FACTIONS.map((court) => (
               <div key={court} className="courtRow">
                 <span>{t(lang, court)}</span>
@@ -198,6 +228,12 @@ export default function App() {
                     onClick={() => dispatch({ type: 'formLeague', from: state.playerFaction, to: n })}>
                     {t(lang, 'formLeague', { faction: factionName(lang, n) })}
                   </button>
+                  {activeMarriage(state.marriages, state.playerFaction, n, state.tick)
+                    ? <em>{t(lang, 'married')}</em>
+                    : <button disabled={factionMarried(state.marriages, state.playerFaction, state.tick) || factionMarried(state.marriages, n, state.tick)}
+                        onClick={() => dispatch({ type: 'royalMarriage', from: state.playerFaction, to: n })}>
+                        {t(lang, 'royalMarriage', { faction: factionName(lang, n) })}
+                      </button>}
                 </div>
               );
             })}

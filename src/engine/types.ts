@@ -1,3 +1,5 @@
+import type { DynastyState, Marriage } from './dynasty';
+
 export type CourtFactionId = 'nobles' | 'berbers' | 'saqaliba' | 'ulema';
 export const COURT_FACTIONS: CourtFactionId[] = ['nobles', 'berbers', 'saqaliba', 'ulema'];
 
@@ -27,6 +29,7 @@ export interface GameState {
   provinces: Record<string, ProvinceState>;
   armies: Army[]; tributes: Tribute[]; truces: Truce[]; leagues: League[];
   mercenaries: Mercenary[]; log: GameEvent[];
+  dynasties: Record<string, DynastyState>; marriages: Marriage[];
   almoravid: { calledBy: string; calledTick: number; annexRisk: number } | null;
   nextArmyId: number; nextMercId: number;
 }
@@ -39,4 +42,5 @@ export type Command =
   | { type: 'setTax'; faction: string; taxRate: 0 | 1 | 2 }
   | { type: 'hireMercenaries'; faction: string }
   | { type: 'moveArmy'; armyId: number; target: string }
-  | { type: 'callAlmoravids'; faction: string };
+  | { type: 'callAlmoravids'; faction: string }
+  | { type: 'royalMarriage'; from: string; to: string };
