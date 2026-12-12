@@ -5,7 +5,7 @@ import { PROVINCE_BY_ID } from '../engine/data/provinces';
 import { ADJACENCY } from '../engine/mapData';
 import {
   applyCommand, createGame, hijriDate, pariasAmount, provincesOf, stateHash,
-  hasTruce, inLeague, tributeBetween, isSupplied,
+  hasTruce, inLeague, tributeBetween, isSupplied, caliphateEligible,
 } from '../engine/simulation';
 import { COURT_FACTIONS, type Command, type GameState } from '../engine/types';
 import { activeMarriage, factionMarried, rulerAge } from '../engine/dynasty';
@@ -261,6 +261,13 @@ export default function App() {
                 </div>
               );
             })}
+            {caliphateEligible(state) && (
+              <div className="almoravidBox">
+                <button className="primary" onClick={() => dispatch({ type: 'proclaimCaliphate' })}>
+                  {t(lang, 'proclaimCaliphate')}
+                </button>
+              </div>
+            )}
             {bookmark.almoravidDecision && state.playerFaction !== 'almoravids' && (
               <div className="almoravidBox">
                 {state.almoravid
@@ -328,9 +335,16 @@ export default function App() {
             {selected && (() => {
               const besieger = state.armies.find((a) => a.faction === state.playerFaction && a.besieging === selected);
               return besieger ? (
-                <button className="primary" onClick={() => dispatch({ type: 'offerSulh', armyId: besieger.id })}>
-                  {t(lang, 'offerSulh')}
-                </button>
+                <>
+                  <button className="primary" onClick={() => dispatch({ type: 'offerSulh', armyId: besieger.id })}>
+                    {t(lang, 'offerSulh')}
+                  </button>
+                  {state.bookmarkId === '300ah' && state.playerFaction === 'emirate300' && (
+                    <button className="primary" onClick={() => dispatch({ type: 'offerTaa', armyId: besieger.id })}>
+                      {t(lang, 'offerTaa')}
+                    </button>
+                  )}
+                </>
               ) : null;
             })()}
           </section>

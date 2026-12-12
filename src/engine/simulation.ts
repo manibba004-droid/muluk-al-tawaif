@@ -345,6 +345,26 @@ export function applyCommand(prev: GameState, cmd: Command): GameState {
       if (army) offerSulh(s, army);
       break;
     }
+    case 'offerTaa': {
+      const army = s.armies.find((a) => a.id === cmd.armyId);
+      if (army) offerTaa(s, army);
+      break;
+    }
+    case 'proclaimCaliphate': {
+      if (caliphateEligible(s)) {
+        const me = s.factions[s.playerFaction]!;
+        s.flags.push('caliphate_proclaimed');
+        s.dynasties[s.playerFaction]!.ruler.legitimacy =
+          clamp(s.dynasties[s.playerFaction]!.ruler.legitimacy + 20, 0, 100);
+        me.prestige = clamp(me.prestige + 25, 0, 100);
+        // Heightened Fatimid/Leon rivalry: truces with both lapse.
+        s.truces = s.truces.filter((tr) =>
+          !((tr.a === s.playerFaction && (tr.b === 'fatimids' || tr.b === 'leon')) ||
+            (tr.b === s.playerFaction && (tr.a === 'fatimids' || tr.a === 'leon'))));
+        log(s, 'ev.caliphateProclaimed', { a: s.playerFaction });
+      }
+      break;
+    }
   }
   return s;
 }
@@ -412,6 +432,63 @@ function offerSulh(s: GameState, army: Army): void {
   if (s.factions[oldOwner]) s.factions[oldOwner]!.prestige = clamp(s.factions[oldOwner]!.prestige - 2, 0, 100);
   if (s.musa?.arrived && army.faction === 'tariq') s.musa.rivalry = clamp(s.musa.rivalry + 5, 0, 100);
   log(s, 'ev.sulhAccepted', { a: army.faction, province: prov.id });
+}
+
+/** Andalusi provinces counted for the 300 AH reunification trigger. */
+export const ANDALUSI_PROVINCES_300 = [
+  'cordoba','jaen','granada','almeria','murcia','valencia','toledo','madrid','guadalajara',
+  'cuenca','chinchilla','balearics','seville','huelva','cadiz','silves','badajoz','merida',
+  'lisbon','plasencia','coimbra','zaragoza','lleida','tortosa','teruel','ronda','malaga','algeciras',
+];
+
+/** Deterministic Caliphate of Cordoba proclamation eligibility (300 AH). */
+export function caliphateEligible(s: GameState): boolean {
+  if (s.bookmarkId !== '300ah' || s.playerFaction !== 'emirate300') return false;
+  if (s.flags.includes('caliphate_proclaimed')) return false;
+  const owns = (pid: string) => s.provinces[pid]?.owner === 'emirate300';
+  const share = ANDALUSI_PROVINCES_300.filter(owns).length / ANDALUSI_PROVINCES_300.length;
+  const hijriYear = Math.round((s.yearCE - 622) * 33 / 32);
+  const legitimacy = s.dynasties['emirate300']!.ruler.legitimacy;
+  return (owns('cordoba') && owns('seville') && owns('ronda') && share >= 0.65) ||
+    (hijriYear >= 316 && legitimacy >= 75 && owns('ronda'));
+}
+
+/**
+ * Ta'a submission (300 AH): the Emir of Cordoba offers peaceful submission
+ * to a weakened autonomous Andalusi lord — province incorporated with low
+ * unrest, local commanders recruited, no fortress attrition.
+ */
+function offerTaa(s: GameState, army: Army): void {
+  if (s.bookmarkId !== '300ah' || army.faction !== 'emirate300' || !army.besieging) return;
+  const prov = s.provinces[army.besieging]!;
+  const oldOwner = prov.owner;
+  const oldDef = FACTION_BY_ID.get(oldOwner);
+  if (!oldDef || oldDef.polityGroup !== 'andalusi_muslim' || oldOwner === 'emirate300') return;
+  const maxFood = 40 + (PROVINCE_BY_ID.get(prov.id)?.fortification ?? 3) * 18;
+  const weakened = prov.garrison < army.strength * 0.7 || prov.food < maxFood * 0.6;
+  if (!weakened) return;
+  const acceptChance = prov.garrison < army.strength * 0.4 ? 1 : 0.75;
+  if (nextRandom(s) >= acceptChance) {
+    log(s, 'ev.taaRefused', { a: army.faction, province: prov.id });
+    return;
+  }
+  prov.owner = army.faction;
+  prov.garrison = Math.max(200, Math.round(prov.garrison * 0.7));
+  prov.unrest = 8;
+  prov.sulhUntilTick = s.tick + 36;
+  army.besieging = null;
+  // Recruit the local commanders into the Emir's service.
+  for (const character of Object.values(s.characters)) {
+    if (character.alive && character.factionId === oldOwner &&
+        character.locationProvinceId === prov.id && character.role === 'commander') {
+      character.factionId = 'emirate300';
+      character.loyalty = clamp(character.loyalty + 10, 0, 100);
+    }
+  }
+  s.factions[army.faction]!.prestige = clamp(s.factions[army.faction]!.prestige + 3, 0, 100);
+  s.dynasties[army.faction]!.ruler.legitimacy =
+    clamp(s.dynasties[army.faction]!.ruler.legitimacy + 2, 0, 100);
+  log(s, 'ev.taaAccepted', { a: army.faction, province: prov.id });
 }
 
 function royalMarriage(s: GameState, from: string, to: string): void {

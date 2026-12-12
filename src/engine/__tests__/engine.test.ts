@@ -188,10 +188,10 @@ describe('F. only Andalusi Muslim polities are playable', () => {
     expect(christians.map((f) => f.id).sort()).toEqual(['aragon', 'asturias', 'barcelona', 'castile', 'franks', 'holdouts', 'leon', 'navarre', 'visigoths']);
     for (const f of christians) expect(f.playable, f.id).toBe(false);
     for (const f of FACTIONS) {
-      expect(f.playable, f.id).toBe(f.polityGroup === 'andalusi_muslim');
+      expect(f.playable, f.id).toBe(f.polityGroup === 'andalusi_muslim' && f.id !== 'bobastro'); // Bobastro: Andalusi rebel, AI-only
     }
     const maghreb = FACTIONS.filter((f) => f.polityGroup === 'maghreb_muslim');
-    expect(maghreb.map((f) => f.id).sort()).toEqual(['abbasidrebels', 'almoravids', 'ceuta', 'hammadids', 'ifriqiya', 'maghreb138']);
+    expect(maghreb.map((f) => f.id).sort()).toEqual(['abbasidrebels', 'almoravids', 'ceuta', 'fatimids', 'hammadids', 'ifriqiya', 'maghreb138']);
     for (const f of maghreb) expect(f.playable, f.id).toBe(false);
     // Christian kingdoms still exist on the map and act through the AI.
     let s = createGame('fall-of-caliphate', 'seville', 'ai-only');

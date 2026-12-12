@@ -101,4 +101,58 @@ export const HISTORICAL_EVENTS: HistoricalEvent[] = [
     [{ type: 'triggerSuccessionCrisis' }, { type: 'prestigeDelta', amount: 8 },
      { type: 'courtLoyaltyDelta', court: 'nobles', amount: 10 }],
   ]),
+  // ---- 300 AH ----
+  {
+    id: '300_accession_of_al_nasir', bookmarkIds: ['300ah'], isUnique: true,
+    titleKey: 'event.300_accession_of_al_nasir.title', descKey: 'event.300_accession_of_al_nasir.desc',
+    triggers: { hijriYearMin: 300, factionIds: ['emirate300'] },
+    choices: [
+      { labelKey: 'event.300_accession_of_al_nasir.choice0', tooltipKey: 'event.300_accession_of_al_nasir.choice0.tip',
+        effects: [
+          { type: 'legitimacyDelta', amount: 10 },
+          { type: 'courtLoyaltyDelta', court: 'nobles', amount: 8 },
+          { type: 'goldDelta', amount: -40 },
+        ] },
+      { labelKey: 'event.300_accession_of_al_nasir.choice1', tooltipKey: 'event.300_accession_of_al_nasir.choice1.tip',
+        effects: [
+          { type: 'goldDelta', amount: 50 },
+          { type: 'courtLoyaltyDelta', court: 'berbers', amount: -8 },
+        ] },
+    ],
+  },
+  {
+    id: '300_bobastro_defiance', bookmarkIds: ['300ah'], isUnique: true,
+    titleKey: 'event.300_bobastro_defiance.title', descKey: 'event.300_bobastro_defiance.desc',
+    triggers: { hijriYearMin: 301, factionIds: ['emirate300'], lostProvinces: ['ronda'] },
+    choices: [
+      { labelKey: 'event.300_bobastro_defiance.choice0', tooltipKey: 'event.300_bobastro_defiance.choice0.tip',
+        effects: [
+          { type: 'spawnArmy', faction: 'emirate300', province: 'cordoba', strength: 2500 },
+          { type: 'goldDelta', amount: -80 },
+        ] },
+      { labelKey: 'event.300_bobastro_defiance.choice1', tooltipKey: 'event.300_bobastro_defiance.choice1.tip',
+        effects: [
+          { type: 'relationDelta', faction: 'bobastro', amount: 24 },
+          { type: 'legitimacyDelta', amount: -6 },
+        ] },
+    ],
+  },
+  {
+    id: '300_fatimid_challenge', bookmarkIds: ['300ah'], isUnique: true,
+    titleKey: 'event.300_fatimid_challenge.title', descKey: 'event.300_fatimid_challenge.desc',
+    triggers: { hijriYearMin: 302, factionIds: ['emirate300'] },
+    choices: [
+      { labelKey: 'event.300_fatimid_challenge.choice0', tooltipKey: 'event.300_fatimid_challenge.choice0.tip',
+        effects: [
+          { type: 'setFlag', flag: 'fatimid_rivalry' },
+          { type: 'prestigeDelta', amount: 10 },
+          { type: 'courtLoyaltyDelta', court: 'ulema', amount: 8 },
+        ] },
+      { labelKey: 'event.300_fatimid_challenge.choice1', tooltipKey: 'event.300_fatimid_challenge.choice1.tip',
+        effects: [
+          { type: 'relationDelta', faction: 'fatimids', amount: 36 },
+          { type: 'prestigeDelta', amount: -5 },
+        ] },
+    ],
+  },
 ];

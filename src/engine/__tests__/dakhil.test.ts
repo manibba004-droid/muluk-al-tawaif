@@ -15,7 +15,7 @@ const tick = (s: GameState): GameState => {
 
 describe('138 AH bookmark setup', () => {
   it('bookmark order is chronological and only Andalusi factions are playable', () => {
-    expect(BOOKMARKS.map((b) => b.id)).toEqual(['92ah', '138ah', 'fall-of-caliphate', 'eve-of-zallaqa']);
+    expect(BOOKMARKS.map((b) => b.id)).toEqual(['92ah', '138ah', '300ah', 'fall-of-caliphate', 'eve-of-zallaqa']);
     const b = BOOKMARKS.find((x) => x.id === '138ah')!;
     expect(b.playable).toEqual(['umayyad', 'fihri', 'uppermarch']);
     for (const id of b.playable) {

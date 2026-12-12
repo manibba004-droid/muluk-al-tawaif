@@ -49,6 +49,11 @@ export const FACTIONS: FactionDef[] = [
   f('franks','Frankish / Pyrenean March','الثغر الفرنجي البريني','Carolingians','الكارولنجيون','#4a5e8a','christian','catalonia',420,58,60),
   f('maghreb138','Maghreb Berber Polities','قبائل المغرب البربرية','Berber Confederations','اتحادات البربر','#7a7a4a','maghreb','fez',380,50,50),
   f('abbasidrebels','Abbasid-Backed Rebels','ثوار مدعومون من العباسيين','Al-Ala ibn Mughith','العلاء بن مغيث','#333333','maghreb','silves',100,40,50),
+  // 300 AH / 912 CE factions.
+  f('emirate300','Emirate of Cordoba','إمارة قرطبة','Umayyads','بنو أمية','#2e6e4e','taifa','cordoba',350,72,70),
+  { ...f('bobastro','Bobastro Rebellion (Banu Hafsun)','ثورة ببشتر (بنو حفصون)','Banu Hafsun','بنو حفصون','#6e3a2e','taifa','ronda',260,55,65),
+    polityGroup: 'andalusi_muslim', playable: false },
+  f('fatimids','Fatimid Caliphate','الخلافة الفاطمية','Fatimids','الفاطميون','#3a7a5e','maghreb','fez',650,75,72),
 ];
 export const FACTION_BY_ID: ReadonlyMap<string, FactionDef> = new Map(FACTIONS.map((x) => [x.id, x]));
 
@@ -74,6 +79,13 @@ const DAKHIL_COURT: Bookmark['courtFactions'] = {
   berbers: { en: 'Andalusi Berbers', ar: 'القبائل البربرية' },
   saqaliba: { en: 'Umayyad Mawali & Syrian Junds', ar: 'موالي بني أمية والأجناد' },
   ulema: { en: 'Yamanite Arabs', ar: 'اليمنية' },
+};
+// 300 AH court slots: nobles=umayyad_arab, berbers=muwallad, saqaliba, ulema.
+const NASIR_COURT: Bookmark['courtFactions'] = {
+  nobles: { en: 'Quraysh & Arab Aristocracy', ar: 'الأرستقراطية العربية وقريش' },
+  berbers: { en: 'Muwallad Landowners', ar: 'المولدون وأعيان الكور' },
+  saqaliba: { en: 'Palace Guard / Saqaliba', ar: 'الصقالبة وحرس القصر' },
+  ulema: { en: 'Maliki Jurists & Qadis', ar: 'الفقهاء والقضاة' },
 };
 const FATH_COURT: Bookmark['courtFactions'] = {
   nobles: { en: 'Defected Visigothic Nobles', ar: 'نبلاء القوط المنشقون' },
@@ -132,6 +144,30 @@ Object.assign(owners138, {
   laghouat: 'maghreb138',
 });
 
+const owners300: Record<string, string> = Object.fromEntries(
+  Object.keys(owners1031).map((pid) => [pid, 'emirate300']),
+);
+Object.assign(owners300, {
+  // Emirate core: Cordoba & central Guadalquivir
+  cordoba: 'emirate300', jaen: 'emirate300', granada: 'emirate300', almeria: 'emirate300',
+  murcia: 'emirate300', valencia: 'emirate300', toledo: 'emirate300', madrid: 'emirate300',
+  guadalajara: 'emirate300', cuenca: 'emirate300', chinchilla: 'emirate300', balearics: 'emirate300',
+  // Autonomous Andalusi lordships (playable)
+  seville: 'seville', huelva: 'seville', cadiz: 'seville', silves: 'seville',
+  badajoz: 'badajoz', merida: 'badajoz', lisbon: 'badajoz', plasencia: 'badajoz', coimbra: 'badajoz',
+  zaragoza: 'zaragoza', lleida: 'zaragoza', tortosa: 'zaragoza', teruel: 'zaragoza',
+  // Bobastro rebellion (AI-only)
+  ronda: 'bobastro', malaga: 'bobastro', algeciras: 'bobastro',
+  // Christian kingdoms (AI-only)
+  galicia: 'leon', asturias: 'leon', leon: 'leon', zamora: 'leon', porto: 'leon',
+  salamanca: 'leon', castile: 'leon', soria: 'leon', segovia: 'leon',
+  navarre: 'navarre', aragon: 'navarre', catalonia: 'barcelona',
+  // Fatimid Maghreb coast (AI-only)
+  tangier: 'fatimids', ceuta: 'fatimids', rif: 'fatimids', sale: 'fatimids', meknes: 'fatimids',
+  fez: 'fatimids', melilla: 'fatimids', oujda: 'fatimids', tlemcen: 'fatimids', oran: 'fatimids',
+  algiers: 'fatimids', bejaia: 'fatimids', laghouat: 'fatimids',
+});
+
 export const BOOKMARKS: Bookmark[] = [
   {
     id: '92ah', nameEn: '92 AH / 711 CE — Al-Fath: Crossing of Tariq', nameAr: '٩٢ هـ / ٧١١ م — الفتح: عبور طارق بن زياد',
@@ -150,6 +186,15 @@ export const BOOKMARKS: Bookmark[] = [
     playable: ['umayyad', 'fihri', 'uppermarch'],
     almoravidDecision: false,
     courtFactions: DAKHIL_COURT,
+  },
+  {
+    id: '300ah', nameEn: '300 AH / 912 CE — Al-Nasir: Dawn of the Caliphate', nameAr: '٣٠٠ هـ / ٩١٢ م — الناصر: فجر الخلافة',
+    descEn: 'Abd al-Rahman III inherits a shrunken Emirate: Cordoba and little more. Autonomous lords rule Seville, Badajoz, and Zaragoza; Umar ibn Hafsun defies you from Bobastro; the Fatimids watch across the Strait. Reunify Al-Andalus and proclaim the Caliphate.',
+    descAr: 'ورث عبد الرحمن الثالث إمارة منكمشة: قرطبة وقليلاً غيرها. يحكم أمراء مستقلون إشبيلية وبطليوس وسرقسطة، ويتحداك عمر بن حفصون من ببشتر، ويراقب الفاطميون عبر المضيق. وحّد الأندلس وأعلن الخلافة.',
+    startYearCE: 912, startMonth: 10, owners: owners300,
+    playable: ['emirate300', 'seville', 'badajoz', 'zaragoza'],
+    almoravidDecision: false,
+    courtFactions: NASIR_COURT,
   },
   {
     id: 'fall-of-caliphate', nameEn: '422 AH / 1031 CE — Fall of the Caliphate', nameAr: '٤٢٢ هـ / ١٠٣١ م — سقوط الخلافة',

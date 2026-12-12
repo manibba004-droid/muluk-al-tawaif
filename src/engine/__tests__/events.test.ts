@@ -13,14 +13,14 @@ const tickResolving = (s: GameState, choice = 0): GameState => {
 };
 
 describe('historical events: static lint', () => {
-  it('12 events, 3 per bookmark, all references exist, 2-3 choices each', () => {
-    expect(HISTORICAL_EVENTS).toHaveLength(12);
+  it('15 events, 3 per bookmark, all references exist, 2-3 choices each', () => {
+    expect(HISTORICAL_EVENTS).toHaveLength(15);
     const bookmarkIds = new Set(BOOKMARKS.map((b) => b.id));
     for (const b of BOOKMARKS) {
       expect(HISTORICAL_EVENTS.filter((e) => e.bookmarkIds.includes(b.id)), b.id).toHaveLength(3);
     }
     const ids = HISTORICAL_EVENTS.map((e) => e.id);
-    expect(new Set(ids).size).toBe(12);
+    expect(new Set(ids).size).toBe(15);
     for (const ev of HISTORICAL_EVENTS) {
       for (const bid of ev.bookmarkIds) expect(bookmarkIds.has(bid), `${ev.id}:${bid}`).toBe(true);
       expect(ev.choices.length).toBeGreaterThanOrEqual(2);

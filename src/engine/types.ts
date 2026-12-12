@@ -56,4 +56,6 @@ export type Command =
   | { type: 'eventChoice'; choiceIndex: number }
   | { type: 'assignCommander'; characterId: string; armyId: number }
   | { type: 'appointScholar'; characterId: string; office: CourtOffice }
-  | { type: 'inviteScholar'; characterId: string };
+  | { type: 'inviteScholar'; characterId: string }
+  | { type: 'offerTaa'; armyId: number }
+  | { type: 'proclaimCaliphate' };
